@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { WebhookSyncService } from '@my/app/provider/sync/webhook-sync-service'
 import { WebhookSecurity } from '@my/app/provider/sync/webhook-security'
 import { googleSheetsConfig } from '@my/app/config/google-sheets'
+import { sheetsFallbackEnabled, sheetsSyncEnabled } from '../../../utils/sheets-switches'
 
 // Webhook handler — requires WEBHOOK_SECRET for authentication
 export async function POST(request: NextRequest) {
+  if (!sheetsSyncEnabled()) {
+    return NextResponse.json({ error: 'Sheet sync is disabled on this deployment' }, { status: 403 })
+  }
   const startTime = Date.now()
 
   try {

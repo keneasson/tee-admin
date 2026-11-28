@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { scheduleRegistryRepository } from '@my/app/provider/dynamodb/repositories/schedule-registry-repository'
 import { syncEntry } from '@my/app/provider/schedule-sources/sync'
+import { sheetsFallbackEnabled, sheetsSyncEnabled } from '../../../../utils/sheets-switches'
 
 /**
  * Nightly schedule sync (docs/ECCLESIA_SCHEDULES.md §API).
@@ -17,6 +18,9 @@ import { syncEntry } from '@my/app/provider/schedule-sources/sync'
  */
 
 async function run(request: NextRequest) {
+  if (!sheetsSyncEnabled()) {
+    return NextResponse.json({ error: 'Sheet sync is disabled on this deployment' }, { status: 403 })
+  }
   const secret = process.env.EMAIL_SENDER_SECRET
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })

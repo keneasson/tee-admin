@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ScheduleService } from '@my/app/provider/dynamodb/schedule-service'
 import { redactScheduleData } from '@my/app/utils/redact-schedule'
 import { ANONYMOUS_VIEWER } from '@my/app/utils/viewer-pii'
+import { sheetsFallbackEnabled, sheetsSyncEnabled } from '../../../../utils/sheets-switches'
 
 // Cache for 5 minutes in production, disabled in development
 const CACHE_DURATION = process.env.NODE_ENV === 'production' ? 300 : 0
@@ -29,7 +30,7 @@ export async function GET(
     // Check if we have fresh data, otherwise fall back to Google Sheets
     const isDataFresh = await scheduleService.isDataFresh(type, 60) // 1 hour freshness
     
-    if (!isDataFresh) {
+    if (!isDataFresh && sheetsFallbackEnabled()) {
       console.warn(`⚠️ ${type} data is stale, falling back to Google Sheets`)
       
       // Fallback to original Google Sheets API
@@ -57,9 +58,10 @@ export async function GET(
     
     if (!scheduleData) {
       console.warn(`⚠️ No ${type} schedule data found in DynamoDB`)
+      // With the Sheets fallback off there is nowhere else to look: say so clearly.
       return NextResponse.json(
         { error: `No ${type} schedule data available` },
-        { status: 404 }
+        { status: sheetsFallbackEnabled() ? 404 : 503 }
       )
     }
 

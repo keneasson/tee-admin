@@ -63,11 +63,22 @@ heads-up links, and any password hash or API secret attribute.
 
 Staging people sign in only as the test personas.
 
+## Keeping staging off the live Google Sheets
+
+Two switches, both default ON (production unchanged), both set to `off` on Preview for git
+branch `staging` only:
+
+- `SCHEDULE_SHEETS_FALLBACK=off`: `/api/schedule/[type]` and `/api/directory` normally read the
+  live Sheet when the stored data is more than an hour or two old. Copied sync-status is always
+  old, so staging would otherwise show real names. With the switch off they serve the stored
+  data even if stale (a 503 if there is none) and never read a Sheet.
+- `SCHEDULE_SHEETS_SYNC=off`: `/api/sheets/webhook`, `/api/webhook` and
+  `/api/cron/schedule-sources` return 403 instead of writing into the tables, so a sheet sync
+  can never put real names into the staging tables.
+
 ## Known limits
 
 - Names of visiting speakers that appear only inside free text (event/news/newsletter prose)
   and are not in the directory are not recognised; schedule cells are scrambled word by word
   regardless. Fine for testing; do not treat staging as anonymised for publication.
-- Do not run the Google Sheets schedule sync against staging: it would write real names into
-  `staging-tee-schedules`.
 - Uploads (S3) are not separated yet.
