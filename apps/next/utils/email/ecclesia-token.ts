@@ -7,12 +7,13 @@ import {
   DeleteCommand,
   BatchWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 // Token validity period (30 days)
 const TOKEN_VALIDITY_DAYS = 30
 const TOKEN_VALIDITY_MS = TOKEN_VALIDITY_DAYS * 24 * 60 * 60 * 1000
 
-const TABLE_NAME = process.env.DYNAMODB_TABLE || 'tee-admin'
+const TABLE_NAME = TABLE_NAMES.admin
 
 /**
  * Get DynamoDB document client

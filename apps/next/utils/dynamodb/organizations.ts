@@ -3,6 +3,7 @@ import { DynamoDB } from '@aws-sdk/client-dynamodb'
 import { getAwsDbConfig } from '../email/sesClient'
 import type { OrganizationRecord, OrganizationType } from '@my/app/provider/dynamodb/types'
 import { ENTRIES, PATTERNS, patternQuery } from '@my/app/provider/dynamodb/access-patterns'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 const dbClientConfig = getAwsDbConfig()
 const client = DynamoDBDocument.from(new DynamoDB(dbClientConfig), {
@@ -13,7 +14,7 @@ const client = DynamoDBDocument.from(new DynamoDB(dbClientConfig), {
   },
 })
 
-const TABLE_NAME = 'tee-admin'
+const TABLE_NAME = TABLE_NAMES.admin
 
 export interface OrganizationData {
   name: string
