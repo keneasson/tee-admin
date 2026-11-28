@@ -71,7 +71,7 @@ Every catalogue field gets a type. The type decides the editor, the check, and h
 
 **Fields per schedule type.** The catalogue (`schedule-fields.ts`) stays the one list. This adds a type to each field, plus the fields the owner asked for that don't exist yet (**new**):
 
-- **Memorial:** Exhort (person), Preside (person), **Reader 1 and Reader 2** (person; these are the existing `Reading1` / `Reading2` keys, which already hold the brother who reads, now labelled "Reader"), **Reading 1 and Reading 2** (passage, new keys `Passage1` / `Passage2`, owner 2026-11-28), Organist, Steward, Doorkeeper, Collection (person), the four hymns (hymn), Lunch (yes/no), Activities (text), YouTube (link), **Location** (place, new; blank means the usual hall), **Meeting connection** (meeting, new).
+- **Memorial:** Exhort (person), Preside (person), **Reading 1 and Reading 2** (passage; the existing `Reading1` / `Reading2` keys, which hold the Bible passage, e.g. "Rom 8:1-17"), **Reader 1 and Reader 2** (person, new keys `Reader1` / `Reader2`, owner 2026-11-28), Organist, Steward, Doorkeeper (person), Collection (text: the fund the collection goes to, not a person), the four hymns (hymn), Lunch (yes/no), Activities (text), YouTube (link), **Location** (place, new; blank means the usual hall), **Meeting connection** (meeting, new).
 - **Bible Class:** Presider and Speaker (person), Topic (text), Host (place; today it's plain text), **Meeting connection** (meeting; replaces the separate ZoomURL / MeetingID / MeetingPwd).
 - **Sunday School:** Refreshments (text), Holidays and Special Events (text). Words like "No Sunday School" or "Christmas break" keep meaning "no class" (the forgiving rule from #345).
 - **CYC:** Location (place), Speaker (person), Topic (text).
@@ -158,6 +158,7 @@ The invitation programs (#331) already link each program to a schedule and a rol
 | Live co-editing with everyone's cursor visible (Yjs / Hocuspocus, notes in #328) | #328 | After this, if two people editing at once turns out to be common |
 | Optional write-back to the ecclesia's Google Sheet | #328 | After the 5-minute sync |
 | Public Schedules page gets the same table component (sorting, filters) | #11 | After this, reusing the grid |
+| `BUILT_IN_ROSTER_ROLES` lists `Reading1` / `Reading2` as person roles, but they hold passages; the name resolver then tries to match passages to people. Replace them with `Reader1` / `Reader2` | #110 | In this build (the catalogue change in §4 touches it anyway) |
 
 ## 12. Definition of done
 
