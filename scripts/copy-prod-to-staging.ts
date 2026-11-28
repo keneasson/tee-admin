@@ -169,6 +169,9 @@ const PHONE_FIELDS = new Set(['number', 'primaryPhone', 'phone', 'phoneDigits'])
 const STREET_FIELDS = new Set(['street1', 'street2'])
 const TEXT_FIELDS = new Set(['description', 'details', 'title', 'subject', 'body', 'display', 'htmlContent', 'searchableContent', 'theme', 'text', 'content', 'children', 'venueName'])
 const KEY_ATTRS = new Set(['pkey', 'skey', 'gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk', 'gsi3pk', 'gsi3sk', 'gsi4pk', 'gsi4sk', 'PK', 'SK', 'GSI1PK', 'GSI1SK', 'GSI2PK', 'GSI2SK'])
+/** Whole-cell values that are not a person: left as they are. */
+const PLACEHOLDERS = new Set(['', 'tba', 'tbd', 'tbc', 'visiting', 'visitor', 'visitors', 'none', 'n/a', 'na', 'no', 'all', 'ask', 'various', 'cancelled', 'canceled', 'no class', 'no meeting', '-', '--', '?', 'tba.', 'open'])
+const isPlaceholder = (v: string) => PLACEHOLDERS.has(v.trim().toLowerCase())
 // Schedule cells that are NOT people; everything else under `data` is scrambled as a name.
 const SCHEDULE_NONPERSON = new Set(['Date', 'Holidays and Special Events', 'Topic', 'VideoURL', 'Reading 1', 'Reading 2', 'YouTube', 'Hymn slide deck', 'Activities'])
 
@@ -253,14 +256,27 @@ async function main() {
     })
 
   /** "Jane Q Smith", "Bro Al Smith & Pat Smith": every non-honorific word scrambled by position. */
+  /** Initials / very short names: a fake of the SAME length that never equals the real one. */
+  const fakeShort = (m: string): string => {
+    const len = m.length
+    for (const f of [fakeFirstTok(m), fakeLastTok(m)]) {
+      const c = matchCase(m, f.slice(0, len))
+      if (lower(c) !== lower(m)) return c
+    }
+    const next = String.fromCharCode(((lower(m).charCodeAt(0) - 97 + 1) % 26) + 97)
+    return matchCase(m, next + lower(m).slice(1))
+  }
   const scrubPersonCell = (s: string): string => {
+    if (isPlaceholder(s)) return s
     const words = [...s.matchAll(/[A-Za-z][A-Za-z'’]*/g)]
     const lastIdx = words.length - 1
     let i = -1
     return scrubPhones(scrubEmails(s)).replace(/[A-Za-z][A-Za-z'’]*/g, (m) => {
       i++
       if (HONORIFICS.has(lower(m))) return m
-      const role = freeTextTokens.get(lower(m)) ?? (i === lastIdx && words.length > 1 ? 'last' : 'first')
+      const known = freeTextTokens.get(lower(m))
+      if (!known && m.length <= 3) return fakeShort(m)
+      const role = known ?? (i === lastIdx && words.length > 1 ? 'last' : 'first')
       return matchCase(m, role === 'last' ? fakeLastTok(m) : fakeFirstTok(m))
     })
   }
@@ -426,6 +442,12 @@ async function main() {
     if (collisions) out(`note: ${collisions} key collision(s) in ${t} (merged, last wins)`)
   }
 
+  // source person cells by item key, to compare cell-for-cell after the copy
+  const realPersonCells = new Map<string, Item>()
+  for (const it of src.schedules) {
+    if (groupOf(it, 'schedules') === 'SCHEDULE|DATE' && it.data && typeof it.data === 'object') realPersonCells.set(`${it.PK}\u0000${it.SK}`, it.data as Item)
+  }
+
   // ---- self-check: nothing real may remain
   const failures = new Map<string, number>()
   const flag = (g: string, why: string) => failures.set(`${g} ${why}`, (failures.get(`${g} ${why}`) || 0) + 1)
@@ -467,6 +489,13 @@ async function main() {
               break
             }
           }
+        }
+      }
+      if (g === 'schedules:SCHEDULE|DATE' && it.data) {
+        for (const [k, v] of Object.entries(it.data as Item)) {
+          if (SCHEDULE_NONPERSON.has(k) || typeof v !== 'string' || isPlaceholder(v)) continue
+          const before = realPersonCells.get(`${it.PK}\u0000${it.SK}`)?.[k]
+          if (typeof before === 'string' && lower(before.trim()) === lower(v.trim())) flag(g, `PERSON CELL UNCHANGED in data.${k}`)
         }
       }
       for (const a of Object.keys(it)) if (DROP_ATTRS.has(a)) flag(g, `SECRET ATTR ${a}`)
