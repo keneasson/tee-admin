@@ -56,9 +56,11 @@ export function findTestPersonaByEmail(email: string | null | undefined): TestPe
 
 /**
  * An address no mail can ever reach: the reserved `.invalid` top-level domain
- * (which includes every test persona). The send guard drops these.
+ * (which includes every test persona) and `example.com` (every scrambled staging
+ * address). The send guard drops these.
  */
 export function isUndeliverableAddress(email: string | null | undefined): boolean {
   const e = (email || '').trim().toLowerCase().replace(/[>\s]+$/, '')
-  return e.endsWith('.invalid')
+  // `example.com` (+ subdomains) is where the staging scrambler puts every fake address.
+  return e.endsWith('.invalid') || e.endsWith('@example.com') || e.endsWith('.example.com')
 }

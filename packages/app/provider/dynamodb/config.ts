@@ -1,5 +1,6 @@
 import { DynamoDBClient, DynamoDBClientConfig } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb'
+import { TABLE_NAMES } from './table-names'
 
 // DynamoDB client configuration (matches existing working pattern)
 const dbClientConfig: DynamoDBClientConfig = {
@@ -44,11 +45,11 @@ export const dynamoClient = new DynamoDBClient(dbClientConfig)
 // Create document client with marshall options
 export const docClient = DynamoDBDocumentClient.from(dynamoClient, dynamoConfig)
 
-// Table names - no stage prefix (single production database)
+// Table names - read from env via table-names.ts (defaults = production)
 export const tableNames = {
-  admin: 'tee-admin', // EXISTING table - enhanced
-  schedules: 'tee-schedules', // NEW table
-  syncStatus: 'tee-sync-status', // Helper table
+  admin: TABLE_NAMES.admin,
+  schedules: TABLE_NAMES.schedules,
+  syncStatus: TABLE_NAMES.syncStatus,
   sendQueue: 'tee-send-queue', // NEW table for email scheduling system
 } as const
 

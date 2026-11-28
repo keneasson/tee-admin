@@ -10,6 +10,7 @@ import {
 import { EmailDraft, CreateEmailDraftInput } from '@my/app/types/email-draft'
 import { conditionFailure, EXISTS_AND_NOT_SENT } from '@/utils/email-draft-item'
 import { getDraftOwnerKeys, findOwnedDraft } from '@/utils/email-draft-owner'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 const client = new DynamoDBClient({
   region: process.env.AWS_REGION || 'ca-central-1',
@@ -20,7 +21,7 @@ const client = new DynamoDBClient({
 })
 
 const docClient = DynamoDBDocumentClient.from(client)
-const TABLE_NAME = 'tee-admin'
+const TABLE_NAME = TABLE_NAMES.admin
 
 // GET - List all drafts for the current user
 export async function GET(request: NextRequest) {

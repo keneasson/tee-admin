@@ -4,6 +4,7 @@ import { DynamoDBDocument } from '@aws-sdk/lib-dynamodb'
 import { getAwsDbConfig } from '../../../../utils/email/sesClient'
 import { setRecordingBrother } from '../../../../utils/rb-service'
 import { rbNominationRepository } from '@my/app/provider/dynamodb/repositories/rb-nomination-repository'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 const dbClientConfig = getAwsDbConfig()
 const client = DynamoDBDocument.from(new DynamoDB(dbClientConfig), {
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
   try {
     // Look up the token
     const result = await client.get({
-      TableName: 'tee-admin',
+      TableName: TABLE_NAMES.admin,
       Key: {
         pkey: `RB_CONFIRM#${token}`,
         skey: 'TOKEN',
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
 
     // Mark token as used
     await client.update({
-      TableName: 'tee-admin',
+      TableName: TABLE_NAMES.admin,
       Key: {
         pkey: `RB_CONFIRM#${token}`,
         skey: 'TOKEN',

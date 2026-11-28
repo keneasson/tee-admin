@@ -1,5 +1,6 @@
 import { sendEmail } from './sesClient'
 import { generateSecureToken } from '../tokens'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 interface SendRBConfirmationParams {
   recipientEmail: string
@@ -58,7 +59,7 @@ export async function sendRBConfirmationEmail(
   })
 
   await client.put({
-    TableName: 'tee-admin',
+    TableName: TABLE_NAMES.admin,
     Item: {
       pkey: `RB_CONFIRM#${token}`,
       skey: 'TOKEN',
@@ -228,7 +229,7 @@ export async function sendRBNominationReceivedEmail(
   })
 
   await client.put({
-    TableName: 'tee-admin',
+    TableName: TABLE_NAMES.admin,
     Item: {
       pkey: `RB_CONFIRM#${token}`,
       skey: 'TOKEN',

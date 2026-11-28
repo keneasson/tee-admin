@@ -24,6 +24,7 @@ import { getAwsDbConfig } from '../email/sesClient'
 import { hashPassword, verifyPassword } from '../password'
 import { generateSecureToken, generateInvitationCode, isTokenExpired } from '../tokens'
 import { ROLES } from '@my/app/provider/auth/auth-roles'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 const dbClientConfig = getAwsDbConfig()
 const client = DynamoDBDocument.from(new DynamoDB(dbClientConfig), {
@@ -34,7 +35,7 @@ const client = DynamoDBDocument.from(new DynamoDB(dbClientConfig), {
   },
 })
 
-const TABLE_NAME = 'tee-admin'
+const TABLE_NAME = TABLE_NAMES.admin
 
 export interface CredentialsUser {
   id: string

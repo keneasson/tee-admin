@@ -4,6 +4,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb'
 import { getDraftOwnerKeys, findOwnedDraft } from '@/utils/email-draft-owner'
 import type { EmailDraft } from '@my/app/types/email-draft'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 const client = new DynamoDBClient({
   region: process.env.AWS_REGION || 'ca-central-1',
@@ -14,7 +15,7 @@ const client = new DynamoDBClient({
 })
 
 const docClient = DynamoDBDocumentClient.from(client)
-const TABLE_NAME = 'tee-admin'
+const TABLE_NAME = TABLE_NAMES.admin
 
 // POST - Copy one of the caller's drafts into a NEW draft.
 //

@@ -3,6 +3,7 @@ import { auth } from '../../../../utils/auth'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, DeleteCommand, QueryCommand } from '@aws-sdk/lib-dynamodb'
 import { SESv2Client, DeleteContactCommand } from '@aws-sdk/client-sesv2'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 // DynamoDB client
 const dynamoClient = new DynamoDBClient({
@@ -47,7 +48,7 @@ export async function DELETE(
 
     // Find all directory records with this email
     const queryCommand = new QueryCommand({
-      TableName: 'tee-schedules',
+      TableName: TABLE_NAMES.schedules,
       KeyConditionExpression: 'PK = :pk',
       FilterExpression: 'contains(email, :email)',
       ExpressionAttributeValues: {
@@ -64,7 +65,7 @@ export async function DELETE(
     for (const record of recordsToDelete) {
       await docClient.send(
         new DeleteCommand({
-          TableName: 'tee-schedules',
+          TableName: TABLE_NAMES.schedules,
           Key: { PK: record.PK, SK: record.SK },
         })
       )
