@@ -4,14 +4,12 @@ import { requireAssurance } from '../auth-trust'
 import { personForSessionEmail } from '../session-person'
 import { canManageEcclesiaSchedules } from '../ecclesia-schedule-permissions'
 import { withOfficeDesignations } from '../office-designations'
+import { hideFromSignedOut, isMemberOrHigher, notFound, permissionDenied } from '../access-denied'
 
 export const noStore = { 'Cache-Control': 'private, no-store' }
 
-export const forbidden = () =>
-  NextResponse.json(
-    { error: 'Only the Recording Brother or a Rep of this ecclesia can manage its schedules.', code: 'FORBIDDEN' },
-    { status: 403, headers: noStore }
-  )
+/** A signed-in member who isn't allowed: a plain 403 that names no role. */
+export const forbidden = permissionDenied
 
 export const badRequest = (error: string, code = 'INVALID_INPUT', extra: Record<string, unknown> = {}) =>
   NextResponse.json({ error, code, ...extra }, { status: 400, headers: noStore })
@@ -27,17 +25,14 @@ export async function scheduleManagerContext(request: Request): Promise<
   | { ok: false; response: NextResponse }
 > {
   const gate = await requireAssurance('authenticated')
-  if (!gate.ok) return gate
+  if (!gate.ok) return { ok: false, response: hideFromSignedOut(gate.response) }
   const found = await personForSessionEmail(gate.ctx.email)
-  if (!found) {
-    return {
-      ok: false,
-      response: NextResponse.json({ error: 'No directory record for this account.' }, { status: 403, headers: noStore }),
-    }
-  }
+  // Denials name no role (access-denied.ts): no record or a guest → 404.
+  if (!found) return { ok: false, response: notFound() }
   const person = await withOfficeDesignations(found)
   const sessionRole = (gate.ctx.session?.user as { role?: string } | undefined)?.role ?? null
   const role = person.role ?? sessionRole
+  if (!isMemberOrHigher(role)) return { ok: false, response: notFound() }
   const ecclesia = new URL(request.url).searchParams.get('ecclesia')?.trim() || person.ecclesia || ''
   if (!canManageEcclesiaSchedules(person, role, ecclesia)) return { ok: false, response: forbidden() }
   return { ok: true, person, role, ecclesia, email: gate.ctx.email ?? "" }

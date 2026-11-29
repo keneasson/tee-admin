@@ -33,4 +33,5 @@ export function scoped(path: string, ecclesia: string | null, extra: Record<stri
   return s ? `${path}?${s}` : path
 }
 
-export const NOT_A_MANAGER = 'Only the Recording Brother or a Rep of your ecclesia can set up its schedules.'
+/** Denials name no role (owner, 2026-11-29). */
+export const NOT_A_MANAGER = 'Permission denied.'
