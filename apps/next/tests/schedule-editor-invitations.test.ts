@@ -203,15 +203,6 @@ import { getSlots } from '@/utils/speaker-invites/slots'
 import type { InviteProgram } from '@my/app/provider/dynamodb/invite-program-types'
 
 
-import {
-  __setClock,
-  acceptInvite,
-  cancelByInvitee,
-  createInvite,
-  type Actor,
-} from '@/utils/speaker-invites/service'
-import { getSlots } from '@/utils/speaker-invites/slots'
-import type { InviteProgram } from '@my/app/provider/dynamodb/invite-program-types'
 
 const ECC = 'Test Ecclesia'
 const CYC_SLOT = { scheduleType: 'cyc' as const, field: 'speaker' }

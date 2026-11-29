@@ -27,7 +27,7 @@ export default function Page({ params }: { params: Promise<{ scheduleId: string 
     <YStack flex={1} padding="$4">
       <ScheduleEditorScreen
         scheduleId={scheduleId}
-        ecclesia={search.get('ecclesia')}
+        ecclesia={search?.get('ecclesia')}
         initialMonthsAhead={readMonthsAhead()}
         onMonthsAheadChange={writeMonthsAhead}
         renderGrid={(props) => <WebScheduleGrid {...props} />}

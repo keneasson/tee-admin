@@ -21,8 +21,8 @@ export default function NewSpeakerInvitePage() {
         isOwner={isOwner}
         onSent={() => router.push('/admin/speaker-invites?sent=1')}
         onManagePrograms={() => router.push('/admin/speaker-invites/programs')}
-        initialType={search.get('type') ?? undefined}
-        initialDate={search.get('date') ?? undefined}
+        initialType={search?.get('type') ?? undefined}
+        initialDate={search?.get('date') ?? undefined}
       />
     </YStack>
   )
