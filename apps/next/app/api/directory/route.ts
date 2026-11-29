@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ScheduleService } from '@my/app/provider/dynamodb/schedule-service'
 import { auth } from '../../../utils/auth'
 import { ROLES } from '@my/app/provider/auth/auth-roles'
+import { sheetsFallbackEnabled, sheetsSyncEnabled } from '../../../utils/sheets-switches'
 
 // Cache for 15 minutes in production (directory data changes less frequently)
 const CACHE_DURATION = process.env.NODE_ENV === 'production' ? 900 : 0
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
     // Check data freshness
     const isDataFresh = await scheduleService.isDataFresh('directory', 120) // 2 hour freshness for directory
     
-    if (!isDataFresh) {
+    if (!isDataFresh && sheetsFallbackEnabled()) {
       console.warn('⚠️ Directory data is stale, falling back to Google Sheets')
       
       // Fallback to original Google Sheets API
@@ -122,7 +123,7 @@ export async function POST(request: NextRequest) {
     // Check data freshness
     const isDataFresh = await scheduleService.isDataFresh('directory', 60) // 1 hour for user lookup
     
-    if (!isDataFresh) {
+    if (!isDataFresh && sheetsFallbackEnabled()) {
       console.warn(`⚠️ Directory data is stale for user lookup: ${email}, falling back to Google Sheets`)
       
       // Fallback to original user lookup

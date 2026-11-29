@@ -8,6 +8,7 @@ import { DynamoDB } from '@aws-sdk/client-dynamodb'
 import { getAwsDbConfig } from '../email/sesClient'
 import { nextAuthDynamoDb } from '../auth'
 import { getTeeServicesConfig } from '../tee-services-config'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 // Sheet configuration from service account
 export interface SheetConfig {
@@ -110,7 +111,7 @@ async function getSheetSyncStatus(sheetId: string): Promise<{
   try {
     const dynamoDb = getDynamoClient()
     // Use the new sync status table
-    const tableName = 'tee-sync-status'
+    const tableName = TABLE_NAMES.syncStatus
     
     // Query for sheet-specific sync metadata in the new table structure
     const result = await dynamoDb.query({

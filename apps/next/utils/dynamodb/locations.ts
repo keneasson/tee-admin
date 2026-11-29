@@ -24,6 +24,7 @@ import { PATTERNS, patternQuery } from '@my/app/provider/dynamodb/access-pattern
 import { FEATURE_FLAGS } from '@my/app/features/feature-flags/feature-flags'
 import type { ScheduleTypeKey } from '@my/app/config/schedule-fields'
 import { ClosedEcclesiaError, isActiveEcclesia, normalizeEcclesiaName, type EcclesiaStatus } from '@my/app/utils/ecclesia-name'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 const dbClientConfig = getAwsDbConfig()
 const client = DynamoDBDocument.from(new DynamoDB(dbClientConfig), {
@@ -34,7 +35,7 @@ const client = DynamoDBDocument.from(new DynamoDB(dbClientConfig), {
   },
 })
 
-const TABLE_NAME = 'tee-admin'
+const TABLE_NAME = TABLE_NAMES.admin
 
 export interface LocationData {
   code: string

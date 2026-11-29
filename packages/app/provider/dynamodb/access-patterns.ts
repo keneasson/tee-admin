@@ -25,6 +25,7 @@ import {
   peopleRosterPk,
   rbEmailPk,
 } from './people-index/keys'
+import { TABLE_NAMES } from './table-names'
 
 export type SkCondition =
   | { eq: string }
@@ -35,7 +36,7 @@ export type SkCondition =
 export interface AccessPattern<A = void> {
   /** Stable name, used in logs and docs. */
   name: string
-  table: 'tee-admin' | 'tee-schedules' | 'tee-send-queue'
+  table: string
   /** The GSI, or undefined for the base table. */
   index?: string
   pkAttr: string
@@ -49,8 +50,8 @@ export interface AccessPattern<A = void> {
   writer: string
 }
 
-const ADMIN = 'tee-admin' as const
-const SCHEDULES = 'tee-schedules' as const
+const ADMIN = TABLE_NAMES.admin
+const SCHEDULES = TABLE_NAMES.schedules
 const SEND_QUEUE = 'tee-send-queue' as const
 
 const onAdmin = (index?: 'gsi1' | 'gsi2' | 'gsi3' | 'gsi4') => ({

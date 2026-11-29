@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { WebhookSyncService } from '@my/app/provider/sync/webhook-sync-service'
 import { WebhookSecurity } from '@my/app/provider/sync/webhook-security'
+import { sheetsFallbackEnabled, sheetsSyncEnabled } from '../../../../utils/sheets-switches'
 
 // Webhook payload from Google Sheets
 interface SheetWebhookPayload {
@@ -15,6 +16,9 @@ interface SheetWebhookPayload {
 const syncService = new WebhookSyncService()
 
 export async function POST(request: NextRequest) {
+  if (!sheetsSyncEnabled()) {
+    return NextResponse.json({ error: 'Sheet sync is disabled on this deployment' }, { status: 403 })
+  }
   try {
     // Read the raw body text for signature validation (must match what the sender signed)
     const rawBody = await request.text()

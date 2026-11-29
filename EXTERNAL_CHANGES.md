@@ -11,6 +11,16 @@ Changes in this file flag code modifications that require **matching manual upda
 
 ## Pending
 
+### AWS + Vercel — staging database, a scrambled copy of production (#351)
+- **Date**: 2026-11-28
+- **Branch**: `feat/staging-database`
+- **Status**: DONE for the resources below (created 2026-11-28); the code change needs this PR merged to take effect on production builds (unchanged behaviour there).
+- **Code change**: the three table names now come from one module (`packages/app/provider/dynamodb/table-names.ts`) reading `DYNAMODB_TABLE_ADMIN` / `DYNAMODB_TABLE_SCHEDULES` / `DYNAMODB_TABLE_SYNC_STATUS`, defaulting to the production names. The send guard also drops `example.com` addresses.
+- **AWS (account 911911532459, ca-central-1) — DONE**: DynamoDB tables `staging-tee-admin` (+ gsi1..gsi4, TTL on `ttl`), `staging-tee-schedules` (+ GSI1, GSI2), `staging-tee-sync-status`, all on-demand, created by `scripts/create-staging-tables.ts`. Filled by `scripts/copy-prod-to-staging.ts --apply` (scrambled; production only read). No production table, SES list or S3 object was changed.
+- **Vercel (project `tee-admin`) — DONE**: Preview env vars scoped to git branch `staging` ONLY: `DYNAMODB_TABLE_ADMIN=staging-tee-admin`, `DYNAMODB_TABLE_SCHEDULES=staging-tee-schedules`, `DYNAMODB_TABLE_SYNC_STATUS=staging-tee-sync-status`. Env-only changes need `vercel redeploy` of the staging deployment. Production and other previews are unchanged.
+- **Vercel — DONE**: also `SCHEDULE_SHEETS_FALLBACK=off` and `SCHEDULE_SHEETS_SYNC=off` on Preview, git branch `staging` only (staging never reads live Sheets or lets a sheet sync write into the staging tables). Defaults ON elsewhere.
+- **Owner step, local only**: the scramble salt at `~/.config/tee-admin/scramble-salt` (not in the repo; keep it to get stable fakes on refresh). See `docs/STAGING_DATABASE.md` for refreshing.
+
 ### Vercel + DNS + prod data — test sign-in for preview builds (owner steps, #349)
 - **Date**: 2026-11-26
 - **Branch**: `feat/test-signin`

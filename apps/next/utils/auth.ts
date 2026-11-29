@@ -32,12 +32,13 @@ import {
   resolveTestSigninTarget,
   verifyTestSigninKey,
 } from './test-signin'
+import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
 
 // Feature flag for unified people system - uses PersonRecord instead of scan-based USER# lookups
 const USE_UNIFIED_PEOPLE = process.env.UNIFIED_PEOPLE_AUTH === 'true'
 
 export const nextAuthDynamoDb = {
-  tableName: 'tee-admin',
+  tableName: TABLE_NAMES.admin,
   partitionKey: 'pkey',
   sortKey: 'skey',
 }
