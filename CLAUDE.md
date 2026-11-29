@@ -23,6 +23,19 @@ PR is another approval round).
 **Emergencies get the same treatment, fast** — branch + a one-line `wip` issue even
 for a 20-minute fix, so both the interruption and the interrupted work stay tracked.
 
+**Release flow (owner, 2026-11-29): staging first, then promote.**
+- Every PR targets **`staging`** (the repo's default branch). Merging deploys it to
+  `https://staging.tee-admin.com` (scrambled staging tables, test sign-in, emails off).
+- Check it there, as the test personas only (never a real account).
+- **Production = `main`, and only the "Promote to production" workflow can update it**
+  (Actions tab → Promote to production → Run). It fast-forwards `main` to a commit
+  already on `staging` and tags it `release-YYYY-MM-DD.N`; Vercel then deploys `main`.
+  Rulesets block every other push or merge to `main` and to `release-*` tags.
+- Promoting takes everything on staging up to that commit, so unfinished work must be
+  behind a feature flag. Emergencies use the same path, just quickly.
+- Never open a PR against `main`; never push to `staging` directly (PRs only).
+- Roll back by redeploying the previous `release-*` tag's production deployment in Vercel.
+
 **"Cleanup WIP" (a command the user may give):** run `gh issue list --label wip`
 and `git branch -a`; for each in-flight branch **push any local-only commits first
 (preserve before touching)**, summarize done-vs-left, and recommend resume / finish /
@@ -312,9 +325,9 @@ Always run lint and typecheck commands after implementing new features to ensure
 
 ## Deployment
 
-Deploy to Vercel using:
-- `vercel deploy` - Deploy to preview environment
-- `vercel deploy --prod` - Deploy to production
+See **Release flow** above: PRs merge to `staging` (→ staging.tee-admin.com), and the
+"Promote to production" workflow moves `main` (→ production). Don't `vercel deploy --prod`
+by hand; production must only ever run a commit that went through staging.
 - Root: `apps/next`
 - Install command: `yarn set version berry && yarn install`
 - Build command: default
