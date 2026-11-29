@@ -38,7 +38,7 @@ export interface CreatePersonInput {
   provider?: 'google' | 'credentials'
   userId?: string
   // Provenance for machine-created records (e.g. schedule ingest).
-  source?: 'schedule-import' | 'mailing-list-backfill' | 'speaker-invitation'
+  source?: 'schedule-import' | 'mailing-list-backfill' | 'speaker-invitation' | 'schedule-editor'
   sourceRef?: string
   /** The person who added this record (e.g. the speaker-invite inviter). */
   createdByPersonId?: string

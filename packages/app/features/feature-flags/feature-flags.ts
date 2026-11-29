@@ -7,6 +7,7 @@ export const FEATURE_FLAGS = {
   SECURE_EMAIL_CHANGE: 'secure_email_change',
   PEOPLE_INDEX_SIGNIN: 'people_index_signin',
   INTER_ECCLESIA_FROM_OFFICES: 'inter_ecclesia_from_offices',
+  SCHEDULE_EDITOR: 'schedule_editor',
 } as const
 
 export type FeatureFlag = typeof FEATURE_FLAGS[keyof typeof FEATURE_FLAGS]
@@ -76,6 +77,15 @@ export const DEFAULT_FEATURE_FLAG_CONFIGS: Record<string, FeatureFlagConfig> = {
     // reviewed scripts/diff-inter-ecclesia-recipients.ts.
     description: 'Inter-ecclesia sends: recipients from Recording Brother offices instead of the registry list',
     visibleTo: 'off',
+    users: [],
+  },
+  [FEATURE_FLAGS.SCHEDULE_EDITOR]: {
+    // The native Schedule Editor (#110, docs/NATIVE_SCHEDULE_EDITOR.md). Read with
+    // the request session: the grid API 404s and the page shows nothing for anyone
+    // the flag does not reach. 'owner' by default; add a Recording Brother's email
+    // to `users` to try it for one ecclesia, set 'everyone' when it ships.
+    description: 'Schedule editor: Recording Brothers and Reps edit their schedules in a Sheets-like grid',
+    visibleTo: 'owner',
     users: [],
   },
 }
