@@ -7,7 +7,7 @@ import type { GoogleSheetTypes, GoogleSheetData } from '@my/app/types'
 import type { EnhancedScheduleEvent } from '@my/ui/src/data-table/enhanced-schedule-responsive'
 import { CACHE_TAGS } from './cache'
 import { redactScheduleData } from '@my/app/utils/redact-schedule'
-import { ANONYMOUS_VIEWER } from '@my/app/utils/viewer-pii'
+import type { Viewer } from '@my/app/utils/viewer-pii'
 import { isValidScheduleRow } from '@my/app/utils/schedule-row-rules'
 
 // ── Helpers ──
@@ -162,14 +162,10 @@ async function fetchScheduleTab(tab: string): Promise<{
   const futureEvents = events.filter((e) => e.date >= todayStr)
   const hasOlder = futureEvents.length < events.length
 
-  // The public /schedule page SERVER-RENDERS these events (the only consumer of
-  // getScheduleData). Redact to anonymous tier — first-name-only role assignments,
-  // drop host addresses — BEFORE they enter the unstable_cache wrapper, so the
-  // SSR'd HTML an anonymous visitor sees can't leak full names. (The /api/enhanced
-  // -schedule client re-fetch is already redacted; this closes the SSR path.)
-  const safeEvents = redactScheduleData(futureEvents, ANONYMOUS_VIEWER, 'public-web')
-
-  return { events: safeEvents, hasOlder, lastUpdated: data.lastUpdated || new Date().toISOString() }
+  // Returned UNREDACTED. This only ever enters the server-side Data Cache; the
+  // exported getScheduleData() reduces it per viewer at render time, so an
+  // anonymous visitor's HTML still never contains a full name (#353).
+  return { events: futureEvents, hasOlder, lastUpdated: data.lastUpdated || new Date().toISOString() }
 }
 
 // ── Cached variants — one per tab for independent invalidation ──
@@ -179,37 +175,35 @@ const cacheOptions = (tag: string) => ({
   revalidate: 300, // 5 min fallback
 })
 
-// NOTE: the `pii-v2` key suffix intentionally abandons the pre-redaction cache
-// entries. `fetchScheduleTab` now redacts to the anonymous tier, but Vercel's
-// Data Cache persists `unstable_cache` entries across deployments — the old keys
-// still held full names. Bumping the key forces a fresh, redacted entry. Bump
-// again if the cached shape ever changes in a way that could re-leak.
+// NOTE: these entries hold FULL names (server-only Data Cache). Never return
+// them to a caller directly — go through getScheduleData(tab, viewer), which
+// redacts for the viewer. The `full-v1` key suffix keeps them separate from the
+// old pre-redacted `pii-v2` entries.
 export const getMemorialData = unstable_cache(
   () => fetchScheduleTab('memorial'),
-  ['schedule', 'memorial', 'pii-v2'],
+  ['schedule', 'memorial', 'full-v1'],
   cacheOptions(CACHE_TAGS.SCHEDULES_MEMORIAL)
 )
 
 export const getBibleClassData = unstable_cache(
   () => fetchScheduleTab('bibleClass'),
-  ['schedule', 'bibleClass', 'pii-v2'],
+  ['schedule', 'bibleClass', 'full-v1'],
   cacheOptions(CACHE_TAGS.SCHEDULES_BIBLE_CLASS)
 )
 
 export const getSundaySchoolData = unstable_cache(
   () => fetchScheduleTab('sundaySchool'),
-  ['schedule', 'sundaySchool', 'pii-v2'],
+  ['schedule', 'sundaySchool', 'full-v1'],
   cacheOptions(CACHE_TAGS.SCHEDULES_SUNDAY_SCHOOL)
 )
 
 export const getCycData = unstable_cache(
   () => fetchScheduleTab('cyc'),
-  ['schedule', 'cyc', 'pii-v2'],
+  ['schedule', 'cyc', 'full-v1'],
   cacheOptions(CACHE_TAGS.SCHEDULES_CYC)
 )
 
-/** Server-callable: get cached schedule data for a tab */
-export async function getScheduleData(tab: string) {
+function getCachedTab(tab: string) {
   switch (tab) {
     case 'memorial': return getMemorialData()
     case 'bibleClass': return getBibleClassData()
@@ -217,4 +211,14 @@ export async function getScheduleData(tab: string) {
     case 'cyc': return getCycData()
     default: return getMemorialData()
   }
+}
+
+/**
+ * Server-callable: cached schedule data for a tab, redacted for this viewer.
+ * Signed-in readers get full names; anonymous visitors get first names only and
+ * no precise host addresses.
+ */
+export async function getScheduleData(tab: string, viewer: Viewer) {
+  const data = await getCachedTab(tab)
+  return { ...data, events: redactScheduleData(data.events, viewer, 'public-web') }
 }
