@@ -5,6 +5,8 @@ import { checkFeatureFlagFromDB } from '@my/app/features/feature-flags/use-featu
 import { findScheduleEntry, isScheduleKind } from '@my/app/provider/schedule-cells/store'
 import type { RegistryEntry } from '@my/app/provider/schedule-sources/types'
 import type { PersonRecord } from '@my/app/provider/dynamodb/types'
+import { ROLES } from '@my/app/provider/auth/auth-roles'
+import { getEcclesiaByName } from '../dynamodb/locations'
 import { scheduleManagerContext, noStore } from '../ecclesia-schedules/http'
 
 /**
@@ -30,6 +32,13 @@ export async function scheduleEditorContext(
   if (!isScheduleKind(scheduleId)) {
     return { ok: false, response: NextResponse.json({ error: 'Unknown schedule.', code: 'NOT_FOUND' }, { status: 404, headers: noStore }) }
   }
+  // One spelling of the ecclesia keys every row and override: a non-owner is bound to their
+  // own ecclesia's stored name; the owner's `?ecclesia=` becomes the directory's name.
+  const canonical =
+    ctx.role === ROLES.OWNER
+      ? ((await getEcclesiaByName(ctx.ecclesia).catch(() => null))?.name ?? ctx.ecclesia)
+      : ctx.person.ecclesia || ctx.ecclesia
+  ctx.ecclesia = canonical
   const entry = await findScheduleEntry(ctx.ecclesia, scheduleId)
   if (!entry) {
     return {

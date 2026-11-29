@@ -74,10 +74,11 @@ describe('cell types (§4, acceptance 5)', () => {
     expect(fieldCellType('bibleClass', 'Host')).toBe('place')
     expect(fieldCellType('cyc', 'location')).toBe('place')
   })
-  it('saved column order is kept by the catalogue merge; new fields follow, disabled', () => {
-    const merged = mergeWithCatalogue({
-      memorial: { fields: [{ key: 'Preside', enabled: true }, { key: 'Exhort', enabled: true }] },
-    })
+  it('saved column order is kept by the catalogue merge only when the editor asks; new fields follow, disabled', () => {
+    const saved = { memorial: { fields: [{ key: 'Preside', enabled: true }, { key: 'Exhort', enabled: true }] } }
+    // Every other surface keeps catalogue order, exactly as before.
+    expect(mergeWithCatalogue(saved).memorial.fields.slice(0, 2).map((f) => f.key)).toEqual(['Exhort', 'Preside'])
+    const merged = mergeWithCatalogue(saved, { keepSavedOrder: true })
     const keys = merged.memorial.fields.map((f) => f.key)
     expect(keys.slice(0, 2)).toEqual(['Preside', 'Exhort'])
     expect(merged.memorial.fields.find((f) => f.key === 'Reader1')!.enabled).toBe(false)

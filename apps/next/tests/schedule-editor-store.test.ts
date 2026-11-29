@@ -37,6 +37,7 @@ function condOk(existing: any, params: any): boolean {
   if (c === 'attribute_not_exists(pkey)' || c === 'attribute_not_exists(PK)') return !existing
   if (c.startsWith('attribute_exists') && c.includes('attribute_not_exists(version)')) return !!existing && existing.version === undefined
   if (c === 'version = :overrideReadVersion') return existing?.version === params.ExpressionAttributeValues[':overrideReadVersion']
+  if (c === 'version = :readVersion') return existing?.version === params.ExpressionAttributeValues[':readVersion']
   if (c === 'version = :cellReadVersion') return existing?.version === params.ExpressionAttributeValues[':cellReadVersion']
   throw new Error(`unhandled condition ${c}`)
 }
@@ -275,5 +276,53 @@ describe('the narrow gate (acceptance 2)', () => {
     expect(canManageEcclesiaSchedules({ ecclesia: ECC } as any, 'rep', ECC)).toBe(true)
     expect(canManageEcclesiaSchedules({ ecclesia: ECC } as any, 'admin', ECC)).toBe(false)
     expect(canManageEcclesiaSchedules(null, 'owner', 'Other Ecclesia')).toBe(true)
+  })
+})
+
+describe('"No meeting this week" is conditional on the record version (review fix)', () => {
+  const key = 'tee-admin|SERVICE_OVERRIDE#Example Ecclesia|memorial#2027-01-10'
+  beforeEach(() => {
+    registry.entries = [{ scheduleId: 'memorial', kind: 'memorial', name: 'Memorial', source: { kind: 'google-sheets' } }]
+  })
+
+  it('keeps the cell overlay and cell versions, and bumps the record version', async () => {
+    const { setScheduleCell } = await store()
+    await setScheduleCell({ ecclesia: ECC, scheduleId: 'memorial', date: '2027-01-10', field: 'Exhort', value: 'Sam Sample', expectedVersion: 0, by: me })
+    const before = db.get(key).version
+    const { serviceOverrideRepository } = await import('@my/app/provider/dynamodb/repositories/service-override-repository')
+    await serviceOverrideRepository.setCancelled({ ecclesia: ECC, serviceType: 'memorial', date: '2027-01-10', cancelled: true, note: 'Break', by: 'p-rb' })
+    const o = db.get(key)
+    expect(o).toMatchObject({ status: 'cancelled', message: 'Break', roleFields: { Exhort: 'Sam Sample' } })
+    expect(o.cellMeta.Exhort.v).toBe(1)
+    expect(o.version).toBe(before + 1)
+  })
+
+  it('a cell write that lands between its read and write is not wiped (it retries on fresh data)', async () => {
+    const { setScheduleCell } = await store()
+    await setScheduleCell({ ecclesia: ECC, scheduleId: 'memorial', date: '2027-01-10', field: 'Exhort', value: 'Sam Sample', expectedVersion: 0, by: me })
+    const base = mockSend.getMockImplementation()!
+    let injected = false
+    mockSend.mockImplementation(async (c: any) => {
+      if (c.type === 'PutCommand' && !injected) {
+        injected = true
+        const cur = structuredClone(db.get(key))
+        cur.roleFields.Preside = 'Pat Example'
+        cur.version += 1
+        db.set(key, cur)
+      }
+      return base(c)
+    })
+    const { serviceOverrideRepository } = await import('@my/app/provider/dynamodb/repositories/service-override-repository')
+    await serviceOverrideRepository.setCancelled({ ecclesia: ECC, serviceType: 'memorial', date: '2027-01-10', cancelled: true, by: 'p-rb' })
+    expect(db.get(key)).toMatchObject({ status: 'cancelled', roleFields: { Exhort: 'Sam Sample', Preside: 'Pat Example' } })
+  })
+
+  it('a cell write after the cancel keeps the cancelled status', async () => {
+    const { setScheduleCell } = await store()
+    const { serviceOverrideRepository } = await import('@my/app/provider/dynamodb/repositories/service-override-repository')
+    await serviceOverrideRepository.setCancelled({ ecclesia: ECC, serviceType: 'memorial', date: '2027-01-10', cancelled: true, by: 'p-rb' })
+    const r = await setScheduleCell({ ecclesia: ECC, scheduleId: 'memorial', date: '2027-01-10', field: 'Exhort', value: 'Sam Sample', expectedVersion: 0, by: me })
+    expect(r.ok).toBe(true)
+    expect(db.get(key).status).toBe('cancelled')
   })
 })

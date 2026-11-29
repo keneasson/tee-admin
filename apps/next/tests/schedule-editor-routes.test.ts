@@ -14,6 +14,11 @@ const h = vi.hoisted(() => ({
   invites: [] as any[],
   cancelled: [] as any[],
   written: [] as any[],
+  commits: [] as any[],
+  canon: null as string | null,
+  programCalls: 0,
+  columnSaves: [] as any[],
+  columnSaved: true,
 }))
 
 vi.mock('@/utils/auth-trust', () => ({
@@ -50,22 +55,26 @@ vi.mock('@my/app/provider/dynamodb/repositories/service-override-repository', ()
 }))
 vi.mock('@my/app/provider/dynamodb/repositories/invite-program-repository', () => ({
   inviteProgramRepository: {
-    listPrograms: vi.fn(async () => [
+    listPrograms: vi.fn(async () => { h.programCalls++; return [
       { programId: 'memorial', name: 'Memorial exhortation', active: true, link: { scheduleId: 'memorial', field: 'Exhort' } },
-    ]),
+    ] }),
   },
 }))
 vi.mock('@my/app/provider/dynamodb/repositories/speaker-invite-repository', () => ({
   speakerInviteRepository: {
     listInvitesByEcclesia: vi.fn(async () => h.invites),
     listBookings: vi.fn(async () => h.bookings),
+    commit: vi.fn(async (ops: any[]) => { h.commits.push(...ops) }),
     getBooking: vi.fn(async (_e: string, _t: string, d: string) => h.bookings.find((b) => b.date === d) ?? null),
   },
 }))
 vi.mock('@my/app/provider/dynamodb/repositories/person-repository', () => ({
   personRepository: { getById: vi.fn(async (id: string) => ({ personId: id, firstName: id === 'p-sam' ? 'Sam' : 'Ivy', lastName: 'Example' })) },
 }))
-vi.mock('@/utils/dynamodb/locations', () => ({ getEcclesiaByName: vi.fn(async () => null) }))
+vi.mock('@/utils/dynamodb/locations', () => ({
+  getEcclesiaByName: vi.fn(async () => (h.canon ? { name: h.canon, scheduleConfig: { memorial: { label: 'Memorial Service', enabled: true, fields: [{ key: 'Exhort', label: 'Exhort', enabled: true }] } } } : null)),
+  updateEcclesiaScheduleKind: vi.fn(async (...a: any[]) => { h.columnSaves.push(a); return h.columnSaved }),
+}))
 vi.mock('@/utils/speaker-invites/service', () => ({
   cancelByInviter: vi.fn(async (id: string) => { h.cancelled.push({ inviteId: id }); return { ok: true } }),
 }))
@@ -91,6 +100,7 @@ beforeEach(() => {
   h.role = 'member'
   h.flag = true
   h.rows = []; h.overrides = []; h.bookings = []; h.invites = []; h.cancelled = []; h.written = []
+  h.commits = []; h.canon = null; h.programCalls = 0; h.columnSaves = []; h.columnSaved = true
 })
 
 describe('the gate, server-side, on every read-for-edit and write (acceptance 2)', () => {
@@ -190,5 +200,67 @@ describe('cell writes', () => {
   it('rejects an empty or oversized batch', async () => {
     const { PATCH } = await import('@/app/api/schedules/[scheduleId]/cells/route')
     expect((await PATCH(req('/api/schedules/memorial/cells', { method: 'PATCH', body: JSON.stringify({ cells: [] }) }), params())).status).toBe(400)
+  })
+})
+
+describe('review fixes', () => {
+  const patch = async (body: any, url = '/api/schedules/memorial/cells') => {
+    const { PATCH } = await import('@/app/api/schedules/[scheduleId]/cells/route')
+    return PATCH(req(url, { method: 'PATCH', body: JSON.stringify(body) }), params())
+  }
+
+  it('releasing an accepted booking that has no invitation deletes the booking, then writes', async () => {
+    h.bookings.push({ date: '2099-06-07', personId: 'p-sam' }) // made by a swap: no inviteId
+    const cell = { date: '2099-06-07', field: 'Exhort', value: 'Someone Else', expectedVersion: 0 }
+    await patch({ cells: [cell] })
+    expect(h.commits).toHaveLength(0)
+    const go = await (await patch({ cells: [{ ...cell, releaseBooking: true }] })).json()
+    expect(go.results[0].result.ok).toBe(true)
+    expect(h.cancelled).toHaveLength(0)
+    expect(h.commits).toEqual([{ kind: 'deleteBooking', ecclesia: ECC, type: 'memorial', date: '2099-06-07', expect: { personId: 'p-sam', inviteId: null } }])
+    expect(h.written).toHaveLength(1)
+  })
+
+  it('a null or malformed cell is a 400, not a 500', async () => {
+    expect((await patch({ cells: [null] })).status).toBe(400)
+    expect((await patch({ cells: [{ field: 'Exhort' }] })).status).toBe(400)
+  })
+
+  it('reads the invitation programs once for a whole paste', async () => {
+    const cells = ['2099-06-07', '2099-06-14', '2099-06-21'].map((date) => ({ date, field: 'Exhort', value: 'x', expectedVersion: 0 }))
+    await patch({ cells })
+    expect(h.programCalls).toBe(1)
+  })
+
+  it('a differently-spelled ?ecclesia= is canonicalised for the owner; others are bound to their own ecclesia', async () => {
+    h.person = { personId: 'p-ow', ecclesia: 'Elsewhere', role: 'owner' }
+    h.role = 'owner'
+    h.canon = ECC
+    await patch({ occurrence: { date: '2026-12-27', cancelled: true } }, '/api/schedules/memorial/cells?ecclesia=example%20ecclesia')
+    expect(h.cancelled[0].ecclesia).toBe(ECC)
+    h.cancelled = []
+    h.person = { personId: 'p-rb', ecclesia: ECC, isRecordingBrother: true }
+    h.role = 'member'
+    await patch({ occurrence: { date: '2026-12-27', cancelled: true } }, '/api/schedules/memorial/cells?ecclesia=EXAMPLE%20ECCLESIA')
+    expect(h.cancelled[0].ecclesia).toBe(ECC)
+  })
+
+  it('column choices write only this kind, against what was read; a concurrent change is a 409', async () => {
+    h.canon = ECC
+    const { PUT } = await import('@/app/api/schedules/[scheduleId]/columns/route')
+    const body = { fields: [{ key: 'Preside', enabled: true }, { key: 'Exhort', enabled: false }] }
+    const ok = await PUT(req('/api/schedules/memorial/columns', { method: 'PUT', body: JSON.stringify(body) }), params())
+    expect(ok.status).toBe(200)
+    const [name, kind, next, previous] = h.columnSaves[0]
+    expect(name).toBe(ECC)
+    expect(kind).toBe('memorial')
+    expect(next.fields.slice(0, 2)).toEqual([
+      { key: 'Preside', label: 'Preside', enabled: true },
+      { key: 'Exhort', label: 'Exhort', enabled: false },
+    ])
+    expect(previous).toMatchObject({ label: 'Memorial Service' }) // the saved value it read, used as the condition
+    h.columnSaved = false
+    const clash = await PUT(req('/api/schedules/memorial/columns', { method: 'PUT', body: JSON.stringify(body) }), params())
+    expect(clash.status).toBe(409)
   })
 })

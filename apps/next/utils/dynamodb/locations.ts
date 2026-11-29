@@ -858,6 +858,65 @@ export async function updateEcclesiaFields(
 }
 
 /**
+ * Save ONE schedule kind's config (`scheduleConfig.<kind>`), leaving the other
+ * kinds untouched, and only if that kind still holds what the caller read
+ * (`previous`; undefined = nothing was saved for it). Returns false when
+ * someone else changed it in between: nothing is overwritten.
+ */
+export async function updateEcclesiaScheduleKind(
+  name: string,
+  kind: ScheduleTypeKey,
+  next: Record<string, any>,
+  previous: Record<string, any> | undefined
+): Promise<boolean> {
+  const ecclesia = await getEcclesiaByName(name)
+  if (!ecclesia) throw new Error(`Ecclesia "${name}" not found`)
+  const Key = {
+    pkey: `ECCLESIA#${ecclesia.country}|${ecclesia.province}`,
+    skey: `${ecclesia.city}#${ecclesia.name}`,
+  }
+  const updatedAt = new Date().toISOString()
+  const attempt = async (input: Record<string, any>) => {
+    try {
+      await client.update({ TableName: TABLE_NAME, Key, ...input } as any)
+      return true
+    } catch (e: any) {
+      if (e?.name === 'ConditionalCheckFailedException') return false
+      throw e
+    }
+  }
+  let saved = false
+  if (previous !== undefined) {
+    saved = await attempt({
+      UpdateExpression: 'SET scheduleConfig.#kind = :next, updatedAt = :updatedAt',
+      ConditionExpression: 'scheduleConfig.#kind = :previous',
+      ExpressionAttributeNames: { '#kind': kind },
+      ExpressionAttributeValues: { ':next': next, ':previous': previous, ':updatedAt': updatedAt },
+    })
+  } else {
+    // Nothing saved for this kind yet: add it beside whatever other kinds exist.
+    saved = await attempt({
+      UpdateExpression: 'SET scheduleConfig.#kind = :next, updatedAt = :updatedAt',
+      ConditionExpression: 'attribute_exists(scheduleConfig) AND attribute_not_exists(scheduleConfig.#kind)',
+      ExpressionAttributeNames: { '#kind': kind },
+      ExpressionAttributeValues: { ':next': next, ':updatedAt': updatedAt },
+    })
+    if (!saved) {
+      saved = await attempt({
+        UpdateExpression: 'SET scheduleConfig = :whole, updatedAt = :updatedAt',
+        ConditionExpression: 'attribute_not_exists(scheduleConfig)',
+        ExpressionAttributeValues: { ':whole': { [kind]: next }, ':updatedAt': updatedAt },
+      })
+    }
+  }
+  if (saved) {
+    invalidateEcclesiaCache()
+    await syncEcclesiaProjections(ecclesiaKey(ecclesia))
+  }
+  return saved
+}
+
+/**
  * PRE-CUTOVER ONLY: the Recording Brother name/email that older code copied
  * onto ECCLESIA items. Nothing writes these any more; the office is the source
  * (R3). `recordingBrotherOf()` reads this only for an ecclesia that has no

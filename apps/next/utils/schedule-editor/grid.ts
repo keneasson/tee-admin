@@ -124,7 +124,7 @@ export async function loadGrid(input: LoadGridInput): Promise<GridResponse> {
   for (const d of bookingDates) stored.add(d)
   for (const k of invitationAt.keys()) stored.add(k.split('#')[0])
 
-  const config = mergeWithCatalogue(ecclesiaData?.scheduleConfig)[kind]
+  const config = mergeWithCatalogue(ecclesiaData?.scheduleConfig, { keepSavedOrder: true })[kind]
   const plan = planRows({
     window: win,
     dowFor: (d) => resolveServiceTime(ecclesiaData?.scheduleConfig, kind, new Date(`${d}T12:00:00Z`)).expectedDayOfWeek,

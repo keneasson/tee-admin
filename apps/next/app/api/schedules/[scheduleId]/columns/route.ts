@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { SCHEDULE_TYPE_CATALOGUE, mergeWithCatalogue, type ScheduleTypeKey } from '@my/app/config/schedule-fields'
 import { scheduleEditorContext } from '@/utils/schedule-editor/context'
 import { badRequest, noStore, readJson } from '@/utils/ecclesia-schedules/http'
-import { getEcclesiaByName, updateEcclesiaFields } from '@/utils/dynamodb/locations'
+import { getEcclesiaByName, updateEcclesiaScheduleKind } from '@/utils/dynamodb/locations'
 
 /**
  * PUT /api/schedules/[scheduleId]/columns[?ecclesia=X]
@@ -30,16 +30,24 @@ export async function PUT(request: Request, { params }: { params: Promise<{ sche
   const ecclesia = await getEcclesiaByName(ctx.ecclesia)
   if (!ecclesia) return NextResponse.json({ error: 'Ecclesia not found.', code: 'NOT_FOUND' }, { status: 404, headers: noStore })
 
-  const merged = mergeWithCatalogue(ecclesia.scheduleConfig)
-  const labels = new Map(merged[kind].fields.map((f) => [f.key, f.label]))
+  // Only this kind is written, and only if nobody changed it since we read it.
+  const previous = (ecclesia.scheduleConfig as Record<string, any> | undefined)?.[kind]
+  const current = mergeWithCatalogue(ecclesia.scheduleConfig, { keepSavedOrder: true })[kind]
+  const labels = new Map(current.fields.map((f) => [f.key, f.label]))
   const picked = new Set<string>(fields.map((f: any) => f.key))
-  merged[kind] = {
-    ...merged[kind],
+  const next = {
+    ...current,
     fields: [
       ...fields.map((f: any) => ({ key: f.key as string, label: labels.get(f.key) ?? f.key, enabled: f.enabled as boolean })),
-      ...merged[kind].fields.filter((f) => !picked.has(f.key)),
+      ...current.fields.filter((f) => !picked.has(f.key)),
     ],
   }
-  await updateEcclesiaFields(ctx.ecclesia, { scheduleConfig: merged as any })
+  const saved = await updateEcclesiaScheduleKind(ctx.ecclesia, kind, next, previous)
+  if (!saved) {
+    return NextResponse.json(
+      { error: 'Someone else just changed these columns. Reload the schedule and try again.', code: 'CONFLICT' },
+      { status: 409, headers: noStore }
+    )
+  }
   return NextResponse.json({ ok: true }, { headers: noStore })
 }

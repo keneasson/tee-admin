@@ -200,6 +200,8 @@ export function buildDefaultScheduleConfig(): Record<ScheduleTypeKey, ScheduleTy
 
 /**
  * Merge a saved ecclesia config with the master catalogue.
+ * - `keepSavedOrder` (schedule editor only) keeps the saved column order;
+ *   without it fields come back in catalogue order.
  * - Preserves saved labels, enabled state, and service times for all existing types
  * - Adds any new fields from the catalogue that aren't in the saved config
  *   (defaults to disabled — admin must opt in)
@@ -207,7 +209,8 @@ export function buildDefaultScheduleConfig(): Record<ScheduleTypeKey, ScheduleTy
  * - Falls back to catalogue service time defaults when not saved
  */
 export function mergeWithCatalogue(
-  saved: Record<string, any> | undefined
+  saved: Record<string, any> | undefined,
+  options: { keepSavedOrder?: boolean } = {}
 ): Record<ScheduleTypeKey, ScheduleTypeConfigState> {
   const defaults = buildDefaultScheduleConfig()
   if (!saved) return defaults
@@ -250,9 +253,9 @@ export function mergeWithCatalogue(
       enabled: savedType.enabled ?? defaults[typeKey].enabled,
       label: savedType.label || defaults[typeKey].label,
       serviceTime,
-      // Saved order wins (the schedule editor's header menu reorders columns);
-      // catalogue fields the ecclesia has never seen follow, in catalogue order.
-      fields: orderBySaved(defaults[typeKey].fields, savedType.fields).map(defaultField => {
+      // Opt-in: only the schedule editor (whose header menu reorders columns) asks for the
+      // saved order. Every other surface keeps the catalogue order, exactly as before.
+      fields: (options.keepSavedOrder ? orderBySaved(defaults[typeKey].fields, savedType.fields) : defaults[typeKey].fields).map(defaultField => {
         const savedField = savedType.fields?.find((f: any) => f.key === defaultField.key)
         if (savedField) {
           return {

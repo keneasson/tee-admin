@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { scheduleEditorContext } from '@/utils/schedule-editor/context'
-import { acceptedBookingFor } from '@/utils/schedule-editor/release'
+import { acceptedBookingFor, loadPrograms, releaseBookingWithoutInvite } from '@/utils/schedule-editor/release'
 import { resolvePersonName } from '@/utils/schedule-editor/people'
 import { cancelByInviter } from '@/utils/speaker-invites/service'
 import { badRequest, noStore, readJson } from '@/utils/ecclesia-schedules/http'
@@ -50,7 +50,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sc
   if (!Array.isArray(body.cells) || body.cells.length === 0 || body.cells.length > MAX_CELLS) {
     return badRequest(`Send between 1 and ${MAX_CELLS} cells.`)
   }
+  if (body.cells.some((c: unknown) => !c || typeof c !== 'object' || typeof (c as any).date !== 'string' || typeof (c as any).field !== 'string')) {
+    return badRequest('Each cell needs a date and a field.')
+  }
   const cells = body.cells as Array<PasteCell & { releaseBooking?: boolean }>
+  const programs = await loadPrograms(ctx.ecclesia)
   const mode = storageModeOf(ctx.entry)
   const by = { personId: ctx.person.personId, name: ctx.byName }
   const blocked: CellsResponse['results'] = []
@@ -59,7 +63,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sc
   for (const c of cells) {
     const field = String(c.field)
     const type = fieldCellType(kind, field)
-    const booking = isISODay(c.date) ? await acceptedBookingFor(ctx.ecclesia, kind, field, c.date) : null
+    const booking = isISODay(c.date) ? await acceptedBookingFor(ctx.ecclesia, kind, field, c.date, programs) : null
     if (booking) {
       const next = checkCell(type, c.value)
       const state = await loadDateState(ctx.ecclesia, kind, c.date)
@@ -85,11 +89,20 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sc
             blocked.push({ date: c.date, field, result: { ok: false, code: 'INVALID', message: cancelled.message } })
             continue
           }
-          // The cancel wrote the cell: carry on from its new version.
-          const after = readCell(mode, kind, field, await loadDateState(ctx.ecclesia, kind, c.date))
-          ready.push({ date: c.date, field, value: c.value, expectedVersion: after.version })
-          continue
+        } else {
+          // A booking with no invitation (a swap made it): release it directly, so the grid
+          // never keeps showing "accepted" for someone who is no longer in the cell.
+          try {
+            await releaseBookingWithoutInvite(ctx.ecclesia, c.date, booking)
+          } catch {
+            blocked.push({ date: c.date, field, result: { ok: false, code: 'INVALID', message: 'That booking just changed. Reload and try again.' } })
+            continue
+          }
         }
+        // Intended: the release wrote this cell, so carry on from its NEW version (not the one the editor loaded).
+        const after = readCell(mode, kind, field, await loadDateState(ctx.ecclesia, kind, c.date))
+        ready.push({ date: c.date, field, value: c.value, expectedVersion: after.version })
+        continue
       }
     }
     ready.push({ date: c.date, field, value: c.value, expectedVersion: c.expectedVersion })
