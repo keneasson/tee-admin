@@ -1,0 +1,74 @@
+name: Promote to production
+
+# The ONLY way code reaches production (main). It fast-forwards main to a commit
+# that is already on staging and tags it release-YYYY-MM-DD.N. A ruleset on main
+# lets only GitHub Actions update it, and one on release-* tags does the same.
+# Run it from the Actions tab (works from the GitHub mobile app too).
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Staging commit to promote (leave blank for the latest staging)"
+        required: false
+        type: string
+
+concurrency:
+  group: promote-to-production
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          fetch-depth: 0
+
+      - name: Check the commit came through staging, then promote it
+        env:
+          INPUT_COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin main staging
+
+          sha=$(git rev-parse --verify "${INPUT_COMMIT:-origin/staging}^{commit}")
+          prod=$(git rev-parse origin/main)
+
+          if ! git merge-base --is-ancestor "$sha" origin/staging; then
+            echo "::error::$sha is not on staging. Only code that reached staging can go to production."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$prod" "$sha"; then
+            echo "::error::Production (main) has commits that $sha does not include, so this would not be a fast-forward. Bring staging up to date with main first."
+            exit 1
+          fi
+          if [ "$prod" = "$sha" ]; then
+            echo "Production is already at $sha. Nothing to promote." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          day=$(TZ=America/Toronto date +%F)
+          n=1
+          while git rev-parse -q --verify "refs/tags/release-$day.$n" >/dev/null; do n=$((n+1)); done
+          tag="release-$day.$n"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" "$sha" -m "Promoted to production: $tag"
+          git push origin "$sha:refs/heads/main" "refs/tags/$tag"
+
+          {
+            echo "### Promoted $tag to production"
+            echo ""
+            echo "Commit \`$sha\`. Vercel deploys main to production now."
+            echo ""
+            echo "Included since the last release:"
+            echo '```'
+            git log --oneline --no-merges "$prod..$sha"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
