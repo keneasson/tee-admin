@@ -72,7 +72,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sc
             field,
             result: {
               ok: false,
-              code: 'CONFLICT',
+              code: 'RELEASES_BOOKING',
               message: `This releases ${booking.name}'s accepted invitation. Continue?`,
               current: current as GridCell,
             },

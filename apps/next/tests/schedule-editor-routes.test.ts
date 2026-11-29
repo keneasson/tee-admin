@@ -177,7 +177,7 @@ describe('cell writes', () => {
     h.bookings.push({ date: '2099-06-07', personId: 'p-sam', inviteId: 'i-1' })
     const body = (extra: any) => JSON.stringify({ cells: [{ date: '2099-06-07', field: 'Exhort', value: 'Someone Else', expectedVersion: 0, ...extra }] })
     const ask = await (await PATCH(req('/api/schedules/memorial/cells', { method: 'PATCH', body: body({}) }), params())).json()
-    expect(ask.results[0].result).toMatchObject({ ok: false, code: 'CONFLICT' })
+    expect(ask.results[0].result).toMatchObject({ ok: false, code: 'RELEASES_BOOKING' })
     expect(ask.results[0].result.message).toContain("releases Sam Example's accepted invitation")
     expect(h.cancelled).toHaveLength(0)
     expect(h.written).toHaveLength(0)

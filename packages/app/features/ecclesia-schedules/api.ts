@@ -3,7 +3,7 @@ import type { ApiResult } from './types'
 /** Same-origin JSON calls; every result is `{ ok, status, data | error }`, never a throw. */
 export async function callApi<T>(
   url: string,
-  init?: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown }
+  init?: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH'; body?: unknown }
 ): Promise<ApiResult<T>> {
   try {
     const res = await fetch(url, {

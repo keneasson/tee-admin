@@ -55,12 +55,15 @@ export interface CellWrite {
   field: string
   value: unknown
   expectedVersion: number
+  releaseBooking?: boolean
 }
 
 export type CellWriteResult =
   | { ok: true; cell: GridCell }
   | { ok: false; code: 'INVALID' | 'NOT_FOUND'; message: string }
   | { ok: false; code: 'CONFLICT'; message: string; current: GridCell }
+  /** Typing over an accepted speaker: ask first, then resend with `releaseBooking: true`. */
+  | { ok: false; code: 'RELEASES_BOOKING'; message: string; current: GridCell }
 
 export interface CellsResponse {
   results: Array<{ date: string; field: string; result: CellWriteResult }>

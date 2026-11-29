@@ -36,6 +36,12 @@ export interface SpeakerInviteComposerProps {
   onSent: () => void
   /** Open the invitation programs page (§3a). Omitted = no link shown. */
   onManagePrograms?: () => void
+  /**
+   * Opened from the schedule editor's "Invite…" on an empty cell: the program
+   * and the date start selected (docs/NATIVE_SCHEDULE_EDITOR.md §6).
+   */
+  initialType?: string
+  initialDate?: string
 }
 
 const MAX_DATES = 3
@@ -50,9 +56,10 @@ const VISIBLE_RANGE_DAYS = 365
 
 type LectureRow = { date: string; time: string }
 
-export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePrograms }: SpeakerInviteComposerProps) {
+export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePrograms, initialType, initialDate }: SpeakerInviteComposerProps) {
   const [ecclesia, setEcclesia] = useState(ownEcclesia ?? '')
-  const [type, setType] = useState<string>('memorial')
+  const startDate = initialDate && isISODate(initialDate) ? initialDate : null
+  const [type, setType] = useState<string>(initialType || 'memorial')
   // The ecclesia's invitation programs (§3a). The built-in core three until its own list loads.
   const [programs, setPrograms] = useState<InviteProgram[]>(() => builtInPrograms())
   useEffect(() => {
@@ -82,9 +89,11 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
 
   // The first load looks a year ahead, then the list starts one meeting before
   // the first open date (see loadSlots), so nobody pages past filled weeks.
-  const [from, setFrom] = useState(todayISO())
-  const [to, setTo] = useState(addDaysISO(todayISO(), SEARCH_AHEAD_DAYS))
-  const autoRangedFor = useRef<string | null>(null)
+  const [from, setFrom] = useState(startDate ? addDaysISO(startDate, -7) : todayISO())
+  const [to, setTo] = useState(startDate ? addDaysISO(startDate, VISIBLE_RANGE_DAYS) : addDaysISO(todayISO(), SEARCH_AHEAD_DAYS))
+  // Opened on a date: the range already starts there, so skip the "first open date" jump.
+  const autoRangedFor = useRef<string | null>(startDate ? type : null)
+  const dateTicked = useRef(false)
   const [slots, setSlots] = useState<Slot[] | null>(null)
   const [slotsError, setSlotsError] = useState<string | null>(null)
   const [loadingSlots, setLoadingSlots] = useState(false)
@@ -129,7 +138,12 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
       setSlots(res.data.slots)
       // Keep only selections that are still open.
       const open = new Set(res.data.slots.filter((s) => s.state === 'OPEN').map((s) => s.date))
-      setSelected((prev) => prev.filter((d) => open.has(d)))
+      if (startDate && !dateTicked.current && open.has(startDate)) {
+        dateTicked.current = true
+        setSelected([startDate])
+      } else {
+        setSelected((prev) => prev.filter((d) => open.has(d)))
+      }
     } else {
       setSlots(null)
       if (res.status === 403) setForbidden(true)
