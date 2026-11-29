@@ -22,6 +22,7 @@ import { CheckboxWithCheck } from '../form/checkbox-with-check'
 import { FormInput } from '../form/form-input'
 import { PasswordInput } from '../form/password-input'
 import { DataTableDemo, EnhancedScheduleDemo } from '../data-table'
+import { ScheduleGridShowcase } from '../schedule-grid/schedule-grid-showcase'
 
 // Note: Form components require proper React Hook Form setup
 // These examples show the component structure but won't be functional without real form context
@@ -59,6 +60,21 @@ export function ComponentsShowcase() {
       
       <Separator />
       
+      {/* Schedule editor cell types */}
+      <ComponentGroup
+        title="Schedule Editor"
+        description="The cell types of the Recording Brother / Rep schedule grid (#110): how each kind of value is shown."
+      >
+        <ComponentShowcase
+          title="Schedule grid cell types"
+          description="Person chips (matched, accepted, not matched, invited), place, text, passage, hymn, yes/no, link and meeting connection."
+        >
+          <ScheduleGridShowcase />
+        </ComponentShowcase>
+      </ComponentGroup>
+
+      <Separator />
+
       {/* Form Components */}
       <ComponentGroup
         title="Form Components"

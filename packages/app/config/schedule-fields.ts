@@ -13,9 +13,17 @@
 
 export type ScheduleTypeKey = 'memorial' | 'bibleClass' | 'sundaySchool' | 'cyc'
 
+/**
+ * What a field holds (docs/NATIVE_SCHEDULE_EDITOR.md §4). The type decides the
+ * editor, the check and how the value is shown. One list, declared here.
+ */
+export type CellType = 'person' | 'place' | 'text' | 'passage' | 'hymn' | 'yesno' | 'link' | 'meeting'
+
 export interface ScheduleFieldDef {
   key: string           // Stable DB key — never changes
   defaultLabel: string  // Sensible default label
+  /** What the cell holds. Drives the schedule editor's editor, check and display. */
+  type: CellType
 }
 
 /** A single time period for a worship service (supports seasonal schedules) */
@@ -55,6 +63,9 @@ export interface ScheduleTypeDef {
   serviceTime: ServiceTimeDef    // Default service time/location
 }
 
+/** The stable key of the Zoom/Meet/Teams connection field (new in the schedule editor). */
+export const MEETING_CONNECTION_KEY = 'MeetingConnection'
+
 /**
  * Complete field catalogue.
  * Order matters — it determines default column order in the table.
@@ -69,20 +80,25 @@ export const SCHEDULE_TYPE_CATALOGUE: Record<ScheduleTypeKey, ScheduleTypeDef> =
       schedule: [{ defaultTime: '', displayTime: '', expectedDayOfWeek: 0 }],
     },
     fields: [
-      { key: 'Exhort', defaultLabel: 'Exhort' },
-      { key: 'Preside', defaultLabel: 'Preside' },
-      { key: 'Reading1', defaultLabel: 'First Reading' },
-      { key: 'Reading2', defaultLabel: 'Second Reading' },
-      { key: 'Organist', defaultLabel: 'Organist' },
-      { key: 'Steward', defaultLabel: 'Steward' },
-      { key: 'Doorkeeper', defaultLabel: 'Doorkeeper' },
-      { key: 'Collection', defaultLabel: 'Collection' },
-      { key: 'Hymn-opening', defaultLabel: 'Opening Hymn' },
-      { key: 'Hymn-exhortation', defaultLabel: 'Exhortation Hymn' },
-      { key: 'Hymn-memorial', defaultLabel: 'Memorial Hymn' },
-      { key: 'Hymn-closing', defaultLabel: 'Closing Hymn' },
-      { key: 'Lunch', defaultLabel: 'Lunch' },
-      { key: 'Activities', defaultLabel: 'Activities' },
+      { key: 'Exhort', defaultLabel: 'Exhort', type: 'person' },
+      { key: 'Preside', defaultLabel: 'Preside', type: 'person' },
+      { key: 'Reading1', defaultLabel: 'First Reading', type: 'passage' },
+      { key: 'Reading2', defaultLabel: 'Second Reading', type: 'passage' },
+      { key: 'Reader1', defaultLabel: 'First Reader', type: 'person' },
+      { key: 'Reader2', defaultLabel: 'Second Reader', type: 'person' },
+      { key: 'Organist', defaultLabel: 'Organist', type: 'person' },
+      { key: 'Steward', defaultLabel: 'Steward', type: 'person' },
+      { key: 'Doorkeeper', defaultLabel: 'Doorkeeper', type: 'person' },
+      { key: 'Collection', defaultLabel: 'Collection', type: 'text' },
+      { key: 'Hymn-opening', defaultLabel: 'Opening Hymn', type: 'hymn' },
+      { key: 'Hymn-exhortation', defaultLabel: 'Exhortation Hymn', type: 'hymn' },
+      { key: 'Hymn-memorial', defaultLabel: 'Memorial Hymn', type: 'hymn' },
+      { key: 'Hymn-closing', defaultLabel: 'Closing Hymn', type: 'hymn' },
+      { key: 'Lunch', defaultLabel: 'Lunch', type: 'yesno' },
+      { key: 'Activities', defaultLabel: 'Activities', type: 'text' },
+      { key: 'YouTube', defaultLabel: 'YouTube', type: 'link' },
+      { key: 'Location', defaultLabel: 'Location', type: 'place' },
+      { key: MEETING_CONNECTION_KEY, defaultLabel: 'Meeting connection', type: 'meeting' },
     ],
   },
   bibleClass: {
@@ -93,10 +109,11 @@ export const SCHEDULE_TYPE_CATALOGUE: Record<ScheduleTypeKey, ScheduleTypeDef> =
       schedule: [{ defaultTime: '', displayTime: '', expectedDayOfWeek: 3 }],
     },
     fields: [
-      { key: 'Presider', defaultLabel: 'Presider' },
-      { key: 'Speaker', defaultLabel: 'Speaker' },
-      { key: 'Topic', defaultLabel: 'Topic' },
-      { key: 'Host', defaultLabel: 'Host Ecclesia' },
+      { key: 'Presider', defaultLabel: 'Presider', type: 'person' },
+      { key: 'Speaker', defaultLabel: 'Speaker', type: 'person' },
+      { key: 'Topic', defaultLabel: 'Topic', type: 'text' },
+      { key: 'Host', defaultLabel: 'Host Ecclesia', type: 'place' },
+      { key: MEETING_CONNECTION_KEY, defaultLabel: 'Meeting connection', type: 'meeting' },
     ],
   },
   sundaySchool: {
@@ -114,8 +131,8 @@ export const SCHEDULE_TYPE_CATALOGUE: Record<ScheduleTypeKey, ScheduleTypeDef> =
       schedule: [{ defaultTime: '09:30', displayTime: '9:30am', expectedDayOfWeek: 0 }],
     },
     fields: [
-      { key: 'Refreshments', defaultLabel: 'Refreshments' },
-      { key: 'Holidays and Special Events', defaultLabel: 'Holidays & Special Events' },
+      { key: 'Refreshments', defaultLabel: 'Refreshments', type: 'text' },
+      { key: 'Holidays and Special Events', defaultLabel: 'Holidays & Special Events', type: 'text' },
     ],
   },
   cyc: {
@@ -126,9 +143,9 @@ export const SCHEDULE_TYPE_CATALOGUE: Record<ScheduleTypeKey, ScheduleTypeDef> =
       schedule: [{ defaultTime: '', displayTime: '', expectedDayOfWeek: 6 }],
     },
     fields: [
-      { key: 'location', defaultLabel: 'Location' },
-      { key: 'speaker', defaultLabel: 'Speaker' },
-      { key: 'topic', defaultLabel: 'Topic' },
+      { key: 'location', defaultLabel: 'Location', type: 'place' },
+      { key: 'speaker', defaultLabel: 'Speaker', type: 'person' },
+      { key: 'topic', defaultLabel: 'Topic', type: 'text' },
     ],
   },
 }
@@ -157,6 +174,11 @@ export interface ScheduleTypeConfigState {
  * MVP approach: only Memorial Service is enabled, with only Exhort on.
  * Everything else is available in the catalogue but turned off.
  */
+/** The cell type of a catalogue field, or 'text' for a key the catalogue doesn't know. */
+export function fieldCellType(kind: ScheduleTypeKey, key: string): CellType {
+  return SCHEDULE_TYPE_CATALOGUE[kind].fields.find((f) => f.key === key)?.type ?? 'text'
+}
+
 export function buildDefaultScheduleConfig(): Record<ScheduleTypeKey, ScheduleTypeConfigState> {
   const config = {} as Record<ScheduleTypeKey, ScheduleTypeConfigState>
   for (const typeKey of SCHEDULE_TYPE_KEYS) {
@@ -178,6 +200,8 @@ export function buildDefaultScheduleConfig(): Record<ScheduleTypeKey, ScheduleTy
 
 /**
  * Merge a saved ecclesia config with the master catalogue.
+ * - `keepSavedOrder` (schedule editor only) keeps the saved column order;
+ *   without it fields come back in catalogue order.
  * - Preserves saved labels, enabled state, and service times for all existing types
  * - Adds any new fields from the catalogue that aren't in the saved config
  *   (defaults to disabled — admin must opt in)
@@ -185,7 +209,8 @@ export function buildDefaultScheduleConfig(): Record<ScheduleTypeKey, ScheduleTy
  * - Falls back to catalogue service time defaults when not saved
  */
 export function mergeWithCatalogue(
-  saved: Record<string, any> | undefined
+  saved: Record<string, any> | undefined,
+  options: { keepSavedOrder?: boolean } = {}
 ): Record<ScheduleTypeKey, ScheduleTypeConfigState> {
   const defaults = buildDefaultScheduleConfig()
   if (!saved) return defaults
@@ -228,7 +253,9 @@ export function mergeWithCatalogue(
       enabled: savedType.enabled ?? defaults[typeKey].enabled,
       label: savedType.label || defaults[typeKey].label,
       serviceTime,
-      fields: defaults[typeKey].fields.map(defaultField => {
+      // Opt-in: only the schedule editor (whose header menu reorders columns) asks for the
+      // saved order. Every other surface keeps the catalogue order, exactly as before.
+      fields: (options.keepSavedOrder ? orderBySaved(defaults[typeKey].fields, savedType.fields) : defaults[typeKey].fields).map(defaultField => {
         const savedField = savedType.fields?.find((f: any) => f.key === defaultField.key)
         if (savedField) {
           return {
@@ -243,4 +270,12 @@ export function mergeWithCatalogue(
     }
   }
   return merged
+}
+
+/** `fields` re-ordered to follow `saved` (by key); keys not in `saved` keep their relative order after. */
+function orderBySaved<T extends { key: string }>(fields: T[], saved: Array<{ key: string }> | undefined): T[] {
+  if (!Array.isArray(saved) || saved.length === 0) return fields
+  const rank = new Map(saved.map((f, i) => [f.key, i]))
+  const known = fields.filter((f) => rank.has(f.key)).sort((a, b) => rank.get(a.key)! - rank.get(b.key)!)
+  return [...known, ...fields.filter((f) => !rank.has(f.key))]
 }

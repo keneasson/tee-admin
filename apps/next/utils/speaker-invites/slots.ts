@@ -17,6 +17,7 @@ import type { ServiceOccurrenceOverrideRecord } from '@my/app/provider/dynamodb/
 import type { ScheduleRecord } from '@my/app/provider/dynamodb/types'
 import type { InviteProgramId, Slot, SpeakerBookingRecord } from '@my/app/provider/dynamodb/speaker-invite-types'
 import { inviteSlot, type ProgramSlot } from '@my/app/provider/dynamodb/invite-program-types'
+import { findScheduleEntry, storageModeOf, type StorageMode } from '@my/app/provider/schedule-cells/store'
 import { getEcclesiaByName } from '../dynamodb/locations'
 import { localHHmm } from './time'
 
@@ -37,6 +38,13 @@ export interface SlotDetail extends Slot {
   booking?: SpeakerBookingRecord
   /** The merged schedule row (overlay applied), when one exists. */
   row?: Record<string, any>
+  /**
+   * Where this schedule's cells are stored (`setScheduleCell`, §5): a native
+   * schedule's own row, or the roster overlay over a Sheet.
+   */
+  mode?: StorageMode
+  /** The stored schedule row for the date (needed to write a native cell). */
+  record?: ScheduleRecord | null
   /**
    * The synced Sheet's own value for the slot field (before the overlay), and
    * who it resolves to. Only set when the overlay carries the field, i.e. when
@@ -126,6 +134,10 @@ export async function loadSlotDetails(
   const scheduleType: ScheduleTypeKey = mapping.scheduleType
   const field = mapping.field
 
+  const mode: StorageMode = await findScheduleEntry(ecclesia, scheduleType)
+    .then(storageModeOf)
+    .catch(() => 'overlay' as const)
+
   const [rows, overrides, bookings, ecclesiaData] = await Promise.all([
     fetchRows(ecclesia, scheduleType, from, to),
     fetchServiceOverrides(ecclesia, [mapping.scheduleType], from, to),
@@ -162,7 +174,7 @@ export async function loadSlotDetails(
     const dateTime: string | undefined = record?.dateTime || raw.DateTime
     const time = (dateTime ? localHHmm(dateTime, tz) : '') || resolved.defaultTime || ''
 
-    const base: SlotDetail = { date, time, tz, state: 'NO_MEETING', override, booking }
+    const base: SlotDetail = { date, time, tz, state: 'NO_MEETING', override, booking, mode, record: record ?? null }
 
     if (override?.status === 'cancelled') {
       slots.push({ ...base, reason: 'CANCELLED', ...(override.message ? { reasonNote: override.message } : {}) })
@@ -189,7 +201,7 @@ export async function loadSlotDetails(
       continue
     }
 
-    if (override?.roleFields?.[field] !== undefined) {
+    if (mode === 'overlay' && override?.roleFields?.[field] !== undefined) {
       const sheetName = String(raw[field] ?? '').trim()
       if (!isPlaceholderName(sheetName)) {
         base.baseName = sheetName
@@ -200,8 +212,8 @@ export async function loadSlotDetails(
 
     const name = String(row[field] ?? '').trim()
     if (!isPlaceholderName(name)) {
-      const overlayNamed = override?.roleFields?.[field] !== undefined
-      const ref = overlayNamed ? override?.roleFieldRefs?.[field] : undefined
+      const overlayNamed = mode === 'overlay' && override?.roleFields?.[field] !== undefined
+      const ref = overlayNamed ? override?.roleFieldRefs?.[field] : mode === 'native' ? record?.roleFieldRefs?.[field] : undefined
       const speakerPersonId =
         ref || (booking && !overlayNamed ? booking.personId : undefined) || (await resolveNameToPersonId(name, nameCache))
       slots.push({ ...base, row, state: 'FILLED', speakerName: name, ...(speakerPersonId ? { speakerPersonId } : {}) })
@@ -225,7 +237,7 @@ export async function loadSlotDetails(
 
 /** Public shape: strips the internal override/booking/row. */
 export function toPublicSlot(s: SlotDetail): Slot {
-  const { override: _o, booking: _b, row: _r, baseName: _bn, basePersonId: _bp, ...slot } = s
+  const { override: _o, booking: _b, row: _r, baseName: _bn, basePersonId: _bp, mode: _m, record: _rec, ...slot } = s
   return slot
 }
 

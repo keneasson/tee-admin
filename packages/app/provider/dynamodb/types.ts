@@ -7,6 +7,14 @@ import type {
   SundaySchoolType,
 } from '@my/app/types'
 
+/** Who last wrote a schedule cell, and its version (bumped by every write). */
+export interface CellMeta {
+  v: number
+  by: string
+  byName?: string
+  at: string
+}
+
 // Base record interface
 export interface BaseRecord {
   lastUpdated: string
@@ -72,6 +80,11 @@ export interface ScheduleRecord extends BaseRecord {
   // Schedule-specific fields (for memorial, sundaySchool, etc.)
   data?: MemorialServiceType | SundaySchoolType | BibleClassType | CycType // Changed from scheduleData for consistency
   sheetId?: string // Source sheet for schedule data
+  // Schedule editor (docs/NATIVE_SCHEDULE_EDITOR.md §5, §8). Only on NATIVE rows
+  // edited in TEE Admin: the person / ecclesia id behind a cell, and who changed
+  // each cell last (its `v` is the cell's version for conflict checks).
+  roleFieldRefs?: Record<string, string>
+  cellMeta?: Record<string, CellMeta>
   sheetType?: 'memorial' | 'bibleClass' | 'sundaySchool' | 'cyc' // For schedule records
   
   // Event-specific fields (for standalone events)
@@ -522,7 +535,7 @@ export interface PersonRecord extends BaseRecord {
   // Provenance — set when a record is auto-created from an external source
   // rather than by a person (e.g. a visiting speaker harvested from the
   // memorial schedule). Lets an admin trace/undo machine-created records.
-  source?: 'schedule-import' | 'mailing-list-backfill' | 'speaker-invitation'
+  source?: 'schedule-import' | 'mailing-list-backfill' | 'speaker-invitation' | 'schedule-editor'
   sourceRef?: string                // Free-form ref to the origin, e.g. "visiting-speakers:{sheetId}"
   createdByPersonId?: string        // The person who added this record (e.g. the speaker-invite inviter)
 

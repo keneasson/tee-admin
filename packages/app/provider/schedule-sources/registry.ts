@@ -74,16 +74,33 @@ export function builtInScheduleEntries(): RegistryEntry[] {
   })
 }
 
+/**
+ * Reading1 / Reading2 hold the Bible passage, never a person (the persons are
+ * Reader1 / Reader2). Older stored entries flagged them as people; the name
+ * resolver then tried to match passages to members. Corrected at read time.
+ */
+const PASSAGE_KEYS = new Set(['Reading1', 'Reading2'])
+function withPassagesNotPeople(entry: RegistryEntry): RegistryEntry {
+  if (!entry.mapping.fields.some((f) => f.rosterRole && PASSAGE_KEYS.has(f.key))) return entry
+  return {
+    ...entry,
+    mapping: {
+      ...entry.mapping,
+      fields: entry.mapping.fields.map((f) => (PASSAGE_KEYS.has(f.key) ? { ...f, rosterRole: false } : f)),
+    },
+  }
+}
+
 export async function getScheduleRegistry(ecclesia: string): Promise<RegistryEntry[]> {
   if (!ecclesia) return []
   const stored = (await scheduleRegistryRepository.listEntries(scheduleEcclesiaId(ecclesia))).filter((e) =>
     isScheduleKind(e.kind)
   )
-  if (!HOME_ECCLESIA.isHomeEcclesia(ecclesia)) return stored
+  if (!HOME_ECCLESIA.isHomeEcclesia(ecclesia)) return stored.map(withPassagesNotPeople)
 
   const storedKinds = new Set(stored.map((e) => e.kind))
   const builtIns = builtInScheduleEntries().filter((e) => !storedKinds.has(e.kind))
-  return [...stored, ...builtIns].sort(
+  return [...stored.map(withPassagesNotPeople), ...builtIns].sort(
     (a, b) => SCHEDULE_TYPE_KEYS.indexOf(a.kind) - SCHEDULE_TYPE_KEYS.indexOf(b.kind)
   )
 }

@@ -45,7 +45,7 @@ export interface CreateVisitorPersonInput {
    * address's settings belong to the existing holder.
    */
   sharedEmail?: { address: string; asPrimary: boolean }
-  source: 'schedule-import' | 'speaker-invitation'
+  source: 'schedule-import' | 'speaker-invitation' | 'schedule-editor'
   sourceRef: string
   createdByPersonId?: string
   /**

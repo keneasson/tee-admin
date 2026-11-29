@@ -1,3 +1,5 @@
+import { PutCommand } from '@aws-sdk/lib-dynamodb'
+import { docClient } from '../config'
 import { BaseRepository } from './base-repository'
 import type {
   ServiceOccurrenceOverrideRecord,
@@ -34,6 +36,8 @@ export interface RoleFieldChange {
    */
   suppress?: string
   by: string
+  /** Schedule editor: also record who wrote the cell and bump its version. */
+  meta?: { byName?: string }
 }
 
 /**
@@ -175,6 +179,15 @@ export class ServiceOverrideRepository extends BaseRepository<ServiceOccurrenceO
     const roleFields = { ...(existing?.roleFields ?? {}) }
     const roleFieldRefs = { ...(existing?.roleFieldRefs ?? {}) }
     const roleFieldSuppress = { ...(existing?.roleFieldSuppress ?? {}) }
+    const cellMeta = { ...(existing?.cellMeta ?? {}) }
+    if (change.meta) {
+      cellMeta[change.field] = {
+        v: (cellMeta[change.field]?.v ?? 0) + 1,
+        by: change.by,
+        ...(change.meta.byName ? { byName: change.meta.byName } : {}),
+        at: now,
+      }
+    }
     if (change.value === '' && change.suppress) roleFieldSuppress[change.field] = change.suppress
     else delete roleFieldSuppress[change.field]
     if (change.value === null) {
@@ -206,6 +219,7 @@ export class ServiceOverrideRepository extends BaseRepository<ServiceOccurrenceO
     else delete item.roleFieldRefs
     if (Object.keys(roleFieldSuppress).length > 0) item.roleFieldSuppress = roleFieldSuppress
     else delete item.roleFieldSuppress
+    if (Object.keys(cellMeta).length > 0) item.cellMeta = cellMeta
 
     if (!existing) {
       return { Put: { TableName: this.tableName, Item: item, ConditionExpression: 'attribute_not_exists(pkey)' } }
@@ -223,6 +237,66 @@ export class ServiceOverrideRepository extends BaseRepository<ServiceOccurrenceO
         ExpressionAttributeValues: { ':overrideReadVersion': readVersion },
       },
     }
+  }
+
+  /**
+   * Mark one occurrence "No meeting this week" (cancelled, with an optional
+   * note) or put it back. Unlike `upsert`, every other field of an existing
+   * override (role overlay, attend options, cell versions) is kept.
+   *
+   * Conditional on the record's `version` (and bumps it): a cell write that
+   * lands between our read and write makes this retry on fresh data instead of
+   * wiping it, and a cell write holding the old version gets a conflict instead
+   * of silently dropping the cancelled status.
+   */
+  async setCancelled(input: {
+    ecclesia: string
+    serviceType: ServiceOverrideType
+    date: string
+    cancelled: boolean
+    note?: string
+    by: string
+  }): Promise<ServiceOccurrenceOverrideRecord | null> {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const existing = await this.getOne(input.ecclesia, input.serviceType, input.date)
+      const now = new Date().toISOString()
+      let record: ServiceOccurrenceOverrideRecord
+      if (!input.cancelled) {
+        if (!existing) return null
+        const { status: _s, message: _m, ...rest } = existing
+        record = { ...rest, updatedAt: now, lastUpdated: now } as ServiceOccurrenceOverrideRecord
+      } else {
+        record = {
+          ...(existing ?? {}),
+          pkey: buildPk(input.ecclesia),
+          skey: buildSk(input.serviceType, input.date),
+          ecclesia: input.ecclesia,
+          serviceType: input.serviceType,
+          date: input.date,
+          status: 'cancelled',
+          createdBy: existing?.createdBy ?? input.by,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+          lastUpdated: now,
+        } as ServiceOccurrenceOverrideRecord
+        if (input.note?.trim()) record.message = input.note.trim()
+        else delete record.message
+      }
+      const readVersion = existing?.version
+      record.version = (typeof readVersion === 'number' ? readVersion : 0) + 1
+      const condition = !existing
+        ? { ConditionExpression: 'attribute_not_exists(pkey)' }
+        : typeof readVersion === 'number'
+          ? { ConditionExpression: 'version = :readVersion', ExpressionAttributeValues: { ':readVersion': readVersion } }
+          : { ConditionExpression: 'attribute_exists(pkey) AND attribute_not_exists(version)' }
+      try {
+        await docClient.send(new PutCommand({ TableName: this.tableName, Item: record, ...condition }))
+        return record
+      } catch (e: any) {
+        if (e?.name !== 'ConditionalCheckFailedException') throw e
+      }
+    }
+    throw new Error('Could not save: this date is being edited very busily. Try again.')
   }
 
   async deleteOne(

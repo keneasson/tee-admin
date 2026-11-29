@@ -13,7 +13,12 @@ import type { RegistryResponse, ScheduleEntryView, SyncResponse } from './types'
  * Toronto East's schedules come from the site configuration; only their
  * "names a person" toggles change here.
  */
-export function EcclesiaSchedulesScreen() {
+export function EcclesiaSchedulesScreen({
+  onOpenEditor,
+}: {
+  /** Open the schedule editor (#110) for one schedule. Omitted = no "Edit schedule" button (flag off). */
+  onOpenEditor?: (scheduleId: string, ecclesia: string | null) => void
+} = {}) {
   const [data, setData] = useState<RegistryResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -126,6 +131,7 @@ export function EcclesiaSchedulesScreen() {
               key={`${entry.scheduleId}-${entry.updatedAt ?? ""}`}
               entry={entry}
               ecclesia={ecclesia}
+              onOpenEditor={onOpenEditor ? () => onOpenEditor(entry.scheduleId, ecclesia) : undefined}
               onEdit={() => {
                 setAdding(false)
                 setEditing(entry)
@@ -154,11 +160,13 @@ function ScheduleCard({
   entry,
   ecclesia,
   onEdit,
+  onOpenEditor,
   onChanged,
 }: {
   entry: ScheduleEntryView
   ecclesia: string | null
   onEdit: () => void
+  onOpenEditor?: () => void
   onChanged: (message: string) => void
 }) {
   const [roles, setRoles] = useState<Record<string, boolean>>(() =>
@@ -234,6 +242,13 @@ function ScheduleCard({
             {formatSync(entry)}
           </Text>
         </YStack>
+        {onOpenEditor ? (
+          <XStack gap="$2" flexWrap="wrap">
+            <Button size="$3" variant="action" onPress={onOpenEditor} testID={`schedule-${entry.scheduleId}-open-editor`}>
+              Edit schedule
+            </Button>
+          </XStack>
+        ) : null}
         {isSheet ? (
           <XStack gap="$2" flexWrap="wrap">
             <Button size="$3" variant="outlined" icon={RefreshCw} disabled={busy !== null} onPress={syncNow} testID={`schedule-${entry.scheduleId}-sync`}>
