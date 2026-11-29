@@ -3,6 +3,7 @@ import type { PersonRecord } from '@my/app/provider/dynamodb/types'
 import { requireAssurance } from '../auth-trust'
 import { personForSessionEmail } from '../session-person'
 import { canManageEcclesiaSchedules } from '../ecclesia-schedule-permissions'
+import { withOfficeDesignations } from '../office-designations'
 
 export const noStore = { 'Cache-Control': 'private, no-store' }
 
@@ -27,13 +28,14 @@ export async function scheduleManagerContext(request: Request): Promise<
 > {
   const gate = await requireAssurance('authenticated')
   if (!gate.ok) return gate
-  const person = await personForSessionEmail(gate.ctx.email)
-  if (!person) {
+  const found = await personForSessionEmail(gate.ctx.email)
+  if (!found) {
     return {
       ok: false,
       response: NextResponse.json({ error: 'No directory record for this account.' }, { status: 403, headers: noStore }),
     }
   }
+  const person = await withOfficeDesignations(found)
   const sessionRole = (gate.ctx.session?.user as { role?: string } | undefined)?.role ?? null
   const role = person.role ?? sessionRole
   const ecclesia = new URL(request.url).searchParams.get('ecclesia')?.trim() || person.ecclesia || ''

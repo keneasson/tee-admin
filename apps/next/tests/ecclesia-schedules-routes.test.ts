@@ -44,6 +44,8 @@ vi.mock('@/utils/auth-trust', async () => {
 })
 vi.mock('@/utils/auth', () => ({ auth: vi.fn() }))
 vi.mock('@/utils/session-person', () => ({ personForSessionEmail: h.personForSessionEmail }))
+// Office designations are covered by office-designations.test.ts; here the stored marks decide.
+vi.mock('@/utils/office-designations', () => ({ withOfficeDesignations: async (p: unknown) => p }))
 vi.mock('@my/app/provider/dynamodb/repositories/schedule-registry-repository', () => ({
   scheduleRegistryRepository: h.repo,
   ScheduleRegistryRepository: class {},

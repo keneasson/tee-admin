@@ -4,6 +4,7 @@ import type { PersonRecord } from '@my/app/provider/dynamodb/types'
 import { requireAssurance, type Trust } from '../auth-trust'
 import { personForSessionEmail } from '../session-person'
 import { RECOGNITION_COOKIE } from '../recognition-cookie'
+import { withOfficeDesignations } from '../office-designations'
 import type { ServiceError } from './service'
 
 /** HTTP status for a service error. Conflicts on state are 409. */
@@ -44,10 +45,11 @@ export async function inviterContext(): Promise<
 > {
   const gate = await requireAssurance('authenticated')
   if (!gate.ok) return gate
-  const person = await personForSessionEmail(gate.ctx.email)
-  if (!person) {
+  const found = await personForSessionEmail(gate.ctx.email)
+  if (!found) {
     return { ok: false, response: NextResponse.json({ error: 'No directory record for this account.' }, { status: 403 }) }
   }
+  const person = await withOfficeDesignations(found)
   const sessionRole = (gate.ctx.session?.user as { role?: string } | undefined)?.role ?? null
   return { ok: true, person, role: person.role ?? sessionRole, trust: gate.ctx.trust }
 }
