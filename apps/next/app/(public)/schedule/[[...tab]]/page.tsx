@@ -1,5 +1,6 @@
 import { auth } from '@/utils/auth'
 import { getScheduleData } from '@/utils/schedule-data'
+import { resolveViewer } from '@/utils/resolve-viewer'
 import { ROLES } from '@my/app/provider/auth/auth-roles'
 import { ScheduleClient } from './schedule-client'
 
@@ -19,8 +20,10 @@ export default async function SchedulePage({
   const slug = tabSegments?.[0] || ''
   const activeTab = SLUG_TO_TAB[slug] || 'memorial'
 
-  // Fetch data on the server (cached via unstable_cache + revalidateTag)
-  const { events, hasOlder, lastUpdated } = await getScheduleData(activeTab)
+  // Fetch data on the server (cached via unstable_cache + revalidateTag), then
+  // redact for this reader: signed in → full names, anonymous → first names.
+  const viewer = await resolveViewer()
+  const { events, hasOlder, lastUpdated } = await getScheduleData(activeTab, viewer)
 
   // Auth check for admin features (optional — page works without auth)
   let isAdmin = false
