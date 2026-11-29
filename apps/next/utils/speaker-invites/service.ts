@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { personRepository } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { serviceOverrideRepository } from '@my/app/provider/dynamodb/repositories/service-override-repository'
+import { buildCellPut } from '@my/app/provider/schedule-cells/store'
 import {
   SpeakerInviteRepository,
   SpeakerWriteConflict,
@@ -312,20 +313,28 @@ async function slotOn(ref: SlotRef, date: string): Promise<SlotDetail | undefine
   return slots.find((s) => s.date === date)
 }
 
-/** Overlay write that names `person` on `date`, in the program's linked field. */
+/**
+ * The write that names `person` on `date`, in the program's linked field. It goes
+ * through `setScheduleCell`'s builder (§5): a native schedule's own row, or the
+ * roster overlay over a Sheet. Either way it joins the booking's transaction.
+ */
 function overlaySet(invite: SlotRef, slot: SlotDetail, name: string, personId: string, by: string): SpeakerWriteOp {
   const mapping = invite.slot
   return {
     kind: 'override',
-    put: serviceOverrideRepository.buildRoleFieldPut(slot.override ?? null, {
-      ecclesia: invite.ecclesia, // the INVITE's ecclesia, never HOME_ECCLESIA
-      serviceType: mapping.scheduleType,
-      date: slot.date,
-      field: mapping.field,
-      value: name,
-      personId,
-      by,
-    }),
+    put: buildCellPut(
+      slot.mode ?? 'overlay',
+      { record: slot.record ?? null, override: slot.override ?? null },
+      {
+        ecclesia: invite.ecclesia, // the INVITE's ecclesia, never HOME_ECCLESIA
+        kind: mapping.scheduleType,
+        date: slot.date,
+        field: mapping.field,
+        value: { name, personId },
+        type: 'person',
+        by: { personId: by, name: `${name} (invitation)` },
+      }
+    ),
   }
 }
 
@@ -349,6 +358,30 @@ function overlayClear(
 ): { op: SpeakerWriteOp | null; sheetNamed: boolean } {
   const mapping = invite?.slot
   if (!invite || !mapping || !slot) return { op: null, sheetNamed: false }
+  if (slot.mode === 'native') {
+    // A native schedule has no Sheet underneath: releasing the slot is clearing the cell,
+    // and only when it still names this person.
+    if (slot.speakerPersonId !== personId) return { op: null, sheetNamed: false }
+    return {
+      op: {
+        kind: 'override',
+        put: buildCellPut(
+          'native',
+          { record: slot.record ?? null, override: slot.override ?? null },
+          {
+            ecclesia: invite.ecclesia,
+            kind: mapping.scheduleType,
+            date: slot.date,
+            field: mapping.field,
+            value: null,
+            type: 'person',
+            by: { personId: by },
+          }
+        ),
+      },
+      sheetNamed: false,
+    }
+  }
   const overlayHasField = slot.override?.roleFields?.[mapping.field] !== undefined
   const ref = slot.override?.roleFieldRefs?.[mapping.field]
   // Without an overlay entry, the merged speaker IS the Sheet's value.
@@ -367,6 +400,7 @@ function overlayClear(
         // The Sheet value the blank hides: once the RB types someone else, that shows.
         ...(sheetNamed ? { suppress: (overlayHasField ? slot.baseName : slot.speakerName) ?? '' } : {}),
         by,
+        meta: {},
       }),
     },
     sheetNamed,

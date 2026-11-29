@@ -101,7 +101,7 @@ describe('home ecclesia built-in entries (no database write)', () => {
       entries.map((e) => [e.kind, e.mapping.fields.filter((f) => f.rosterRole).map((f) => f.key)])
     )
     expect(roster).toEqual({
-      memorial: ['Exhort', 'Preside', 'Reading1', 'Reading2'],
+      memorial: ['Exhort', 'Preside', 'Reader1', 'Reader2'],
       bibleClass: ['Presider', 'Speaker'],
       cyc: ['speaker'],
     })

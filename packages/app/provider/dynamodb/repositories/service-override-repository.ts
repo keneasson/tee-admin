@@ -34,6 +34,8 @@ export interface RoleFieldChange {
    */
   suppress?: string
   by: string
+  /** Schedule editor: also record who wrote the cell and bump its version. */
+  meta?: { byName?: string }
 }
 
 /**
@@ -175,6 +177,15 @@ export class ServiceOverrideRepository extends BaseRepository<ServiceOccurrenceO
     const roleFields = { ...(existing?.roleFields ?? {}) }
     const roleFieldRefs = { ...(existing?.roleFieldRefs ?? {}) }
     const roleFieldSuppress = { ...(existing?.roleFieldSuppress ?? {}) }
+    const cellMeta = { ...(existing?.cellMeta ?? {}) }
+    if (change.meta) {
+      cellMeta[change.field] = {
+        v: (cellMeta[change.field]?.v ?? 0) + 1,
+        by: change.by,
+        ...(change.meta.byName ? { byName: change.meta.byName } : {}),
+        at: now,
+      }
+    }
     if (change.value === '' && change.suppress) roleFieldSuppress[change.field] = change.suppress
     else delete roleFieldSuppress[change.field]
     if (change.value === null) {
@@ -206,6 +217,7 @@ export class ServiceOverrideRepository extends BaseRepository<ServiceOccurrenceO
     else delete item.roleFieldRefs
     if (Object.keys(roleFieldSuppress).length > 0) item.roleFieldSuppress = roleFieldSuppress
     else delete item.roleFieldSuppress
+    if (Object.keys(cellMeta).length > 0) item.cellMeta = cellMeta
 
     if (!existing) {
       return { Put: { TableName: this.tableName, Item: item, ConditionExpression: 'attribute_not_exists(pkey)' } }
@@ -223,6 +235,48 @@ export class ServiceOverrideRepository extends BaseRepository<ServiceOccurrenceO
         ExpressionAttributeValues: { ':overrideReadVersion': readVersion },
       },
     }
+  }
+
+  /**
+   * Mark one occurrence "No meeting this week" (cancelled, with an optional
+   * note) or put it back. Unlike `upsert`, every other field of an existing
+   * override (role overlay, attend options, cell versions) is kept.
+   */
+  async setCancelled(input: {
+    ecclesia: string
+    serviceType: ServiceOverrideType
+    date: string
+    cancelled: boolean
+    note?: string
+    by: string
+  }): Promise<ServiceOccurrenceOverrideRecord | null> {
+    const existing = await this.getOne(input.ecclesia, input.serviceType, input.date)
+    const now = new Date().toISOString()
+    if (!input.cancelled) {
+      if (!existing) return null
+      const { status: _s, message: _m, ...rest } = existing
+      const record = { ...rest, updatedAt: now, lastUpdated: now } as ServiceOccurrenceOverrideRecord
+      await this.put(record)
+      return record
+    }
+    const record: ServiceOccurrenceOverrideRecord = {
+      ...(existing ?? {}),
+      pkey: buildPk(input.ecclesia),
+      skey: buildSk(input.serviceType, input.date),
+      ecclesia: input.ecclesia,
+      serviceType: input.serviceType,
+      date: input.date,
+      status: 'cancelled',
+      ...(input.note?.trim() ? { message: input.note.trim() } : {}),
+      createdBy: existing?.createdBy ?? input.by,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      lastUpdated: now,
+      version: existing?.version ?? 0,
+    } as ServiceOccurrenceOverrideRecord
+    if (!input.note?.trim()) delete record.message
+    await this.put(record)
+    return record
   }
 
   async deleteOne(

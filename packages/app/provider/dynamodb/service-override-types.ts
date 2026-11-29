@@ -1,4 +1,4 @@
-import type { BaseRecord } from './types'
+import type { BaseRecord, CellMeta } from './types'
 
 /**
  * Per-occurrence Service Overrides
@@ -82,6 +82,11 @@ export interface ServiceOccurrenceOverrideRecord extends BaseRecord {
   // once the RB types someone else into the Sheet, the Sheet value shows.
   // Records without this map merge exactly as before.
   roleFieldSuppress?: Record<string, string>
+
+  // Schedule editor (docs/NATIVE_SCHEDULE_EDITOR.md §3, §8): who last wrote each
+  // cell and its version, so a second editor gets "Changed by {name}" instead of
+  // a silent overwrite. Keyed by catalogue fieldKey, like roleFields.
+  cellMeta?: Record<string, CellMeta>
 
   createdBy: string
   createdAt: string
