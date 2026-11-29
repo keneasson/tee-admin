@@ -11,6 +11,12 @@ Changes in this file flag code modifications that require **matching manual upda
 
 ## Pending
 
+### Feature flag — schedule editor (owner step, #110)
+- **Date**: 2026-11-29
+- **Branch**: `feat/schedule-editor`
+- **Code change**: the native Schedule Editor (`/admin/schedules/[scheduleId]`, `/api/schedules/[scheduleId]/…`) ships behind the feature flag `schedule_editor`. Its default is `owner` (only the owner sees it); nothing changes for anyone else. No new env vars, tables or AWS / Vercel / Apps Script changes.
+- **External action**: to try it as the test Recording Brother on staging, add that person's sign-in address to the flag's `users` list in the feature-flag admin (or set the flag to `everyone`). It also needs the schedule to be in that ecclesia's registry (`/admin/ecclesia-schedules`).
+
 ### AWS + Vercel — staging database, a scrambled copy of production (#351)
 - **Date**: 2026-11-28
 - **Branch**: `feat/staging-database`

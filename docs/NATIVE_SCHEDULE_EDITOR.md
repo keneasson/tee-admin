@@ -159,6 +159,7 @@ The invitation programs (#331) already link each program to a schedule and a rol
 | Optional write-back to the ecclesia's Google Sheet | #328 | After the 5-minute sync |
 | Public Schedules page gets the same table component (sorting, filters) | #11 | After this, reusing the grid |
 | `BUILT_IN_ROSTER_ROLES` lists `Reading1` / `Reading2` as person roles, but they hold passages; the name resolver then tries to match passages to people. Replace them with `Reader1` / `Reader2` | #110 | In this build (the catalogue change in §4 touches it anyway) |
+| The new fields (Reader 1 / 2, Location, Meeting connection) are editable now, but the Schedules page, newsletter and heads-up don't show them yet | #110 | Right after this merges |
 
 ## 12. Definition of done
 
