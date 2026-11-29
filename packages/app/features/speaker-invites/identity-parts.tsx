@@ -123,6 +123,7 @@ export function InviteIdentityStates<T>({
   slots,
   callbackUrl,
   noun,
+  testCopy = false,
 }: {
   identity: InviteIdentityState<T>
   slots: InviteIdentitySlots
@@ -130,6 +131,8 @@ export function InviteIdentityStates<T>({
   callbackUrl: string
   /** "invitation" | "swap request" */
   noun: string
+  /** The link came from a TEST copy (`test=1`), whose {noun} was never saved. */
+  testCopy?: boolean
 }) {
   if (identity.phase === 'loading') return <LoadingState label={noun} />
 
@@ -163,6 +166,18 @@ export function InviteIdentityStates<T>({
             Sign in as someone else
           </Button>
         </XStack>
+      </Card>
+    )
+  }
+
+  if (identity.phase === 'not-found' && testCopy) {
+    return (
+      <Card padding="$5" gap="$3" bordered testID="invite-test-copy">
+        <Heading size="$6">This was a test copy</Heading>
+        <Paragraph>
+          A test {noun} is only a preview of the email, so nothing was saved and its buttons don’t open anything. When
+          you send the real {noun}, these buttons open this page for the person you invited.
+        </Paragraph>
       </Card>
     )
   }

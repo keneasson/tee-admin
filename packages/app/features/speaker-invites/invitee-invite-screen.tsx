@@ -36,6 +36,8 @@ export interface InviteeInviteScreenProps {
   token: string | null
   /** `?date=` from the email's date button. Only preselects; never submits. */
   preselectDate: string | null
+  /** `?test=1`: the link came from a test copy, whose invitation was never saved. */
+  testCopy?: boolean
   slots: InviteIdentitySlots
   /** This page (path + query): where sign-in returns to. */
   selfUrl: string
@@ -86,7 +88,13 @@ export function InviteeInviteScreen(props: InviteeInviteScreenProps) {
           />
         </>
       ) : (
-        <InviteIdentityStates identity={identity} slots={slots} callbackUrl={props.selfUrl} noun="invitation" />
+        <InviteIdentityStates
+          identity={identity}
+          slots={slots}
+          callbackUrl={props.selfUrl}
+          noun="invitation"
+          testCopy={props.testCopy}
+        />
       )}
     </InvitePageColumn>
   )

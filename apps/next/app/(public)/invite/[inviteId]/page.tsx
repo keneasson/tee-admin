@@ -25,6 +25,7 @@ function InvitePage() {
       inviteId={inviteId}
       token={searchParams?.get('token') ?? null}
       preselectDate={searchParams?.get('date') ?? null}
+      testCopy={searchParams?.get('test') === '1'}
       slots={slots}
       selfUrl={query ? `${path}?${query}` : path}
       selfUrlWithoutToken={withoutToken(path, searchParams)}

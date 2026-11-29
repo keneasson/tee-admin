@@ -340,7 +340,10 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
                 <Check />
               </Checkbox.Indicator>
             </Checkbox>
-            <Text flex={1}>Let them pick other open dates</Text>
+            {/* The words toggle it too: on a phone the box alone is a small target. */}
+            <Text flex={1} cursor="pointer" onPress={() => setOfferOthers((v) => !v)}>
+              Let them pick other open dates
+            </Text>
           </XStack>
           {offerOthers ? (
             <XStack gap="$2" alignItems="center" flexWrap="wrap">
