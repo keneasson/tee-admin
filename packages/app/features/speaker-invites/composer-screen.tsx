@@ -17,7 +17,7 @@ import {
 import { Check, Plus, Trash2 } from '@tamagui/lucide-icons'
 import { callApi } from './api'
 import { builtInPrograms, type InviteProgram } from '@my/app/provider/dynamodb/invite-program-types'
-import { NOT_AN_INVITER, addDaysISO, formatDate, isISODate, slotLabel, slotWhen, todayISO, usualMeeting, type UsualMeeting } from './format'
+import { NOT_AN_INVITER, addDaysISO, twoYearsFrom, formatDate, isISODate, slotLabel, slotWhen, todayISO, usualMeeting, type UsualMeeting } from './format'
 import { Notice } from './identity-parts'
 import { EcclesiaAutocomplete } from './ecclesia-autocomplete'
 import { InviteePicker, type InviteeChoice } from './invitee-picker'
@@ -200,6 +200,9 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
   }
   if (!isLecture && offerOthers && (!isISODate(windowFrom) || !isISODate(windowTo) || windowFrom > windowTo)) {
     problems.push('The other-dates window needs a valid start and end.')
+  }
+  if (!isLecture && offerOthers && isISODate(windowTo) && windowTo > twoYearsFrom(todayISO())) {
+    problems.push(`Other open dates can run at most two years from today (until ${formatDate(twoYearsFrom(todayISO()), { short: true })}).`)
   }
 
   const send = async (mode: 'test' | 'live') => {
@@ -593,11 +596,4 @@ function LectureRows({
       ) : null}
     </YStack>
   )
-}
-
-/** The same calendar date two years on (Feb 29 → Mar 1). */
-export function twoYearsFrom(date: string): string {
-  const d = new Date(`${date}T12:00:00Z`)
-  d.setUTCFullYear(d.getUTCFullYear() + 2)
-  return d.toISOString().slice(0, 10)
 }

@@ -38,6 +38,7 @@ import {
 } from '@my/app/provider/dynamodb/invite-program-types'
 import { createVisitorPerson } from '@my/app/provider/dynamodb/repositories/visitor-person'
 import { DEFAULT_TIMEZONE } from '@my/app/utils/timezone'
+import { twoYearsFrom } from '@my/app/features/speaker-invites/format'
 import {
   sendCancellationEmail,
   sendConfirmationEmail,
@@ -628,6 +629,9 @@ async function prepareInvite(
       const w = input.otherDatesWindow
       if (!isISODate(w.from) || !isISODate(w.to) || w.from > w.to) {
         return fail('INVALID_INPUT', 'The other-dates window is invalid.')
+      }
+      if (w.to > twoYearsFrom(todayISO())) {
+        return fail('INVALID_INPUT', 'Other open dates can run at most two years from today.')
       }
       otherDatesWindow = { from: w.from, to: w.to }
     }

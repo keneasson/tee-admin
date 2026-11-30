@@ -57,8 +57,8 @@ export interface SlotDetail extends Slot {
 
 const scheduleRepository = new ScheduleRepository()
 
-// Covers the default "other open dates" window (two years from today) with room to spare.
-const MAX_RANGE_DAYS = 800
+// Two years from today, including a leap day: the longest other-dates window allowed.
+const MAX_RANGE_DAYS = 731
 
 function* datesBetween(from: string, to: string): Generator<string> {
   const start = Date.parse(`${from}T00:00:00Z`)
