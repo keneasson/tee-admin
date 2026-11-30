@@ -141,5 +141,5 @@ export function isISODate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
 }
 
-/** What a signed-in admin who isn't an RB/Rep sees instead of a broken page (403). */
-export const NOT_AN_INVITER = 'Speaker invitations are sent by the Recording Brother or Rep of an ecclesia.'
+/** A denial never names who WOULD be allowed (owner, 2026-11-29). */
+export const NOT_AN_INVITER = 'Permission denied.'
