@@ -101,8 +101,12 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
   const [lectureRows, setLectureRows] = useState<LectureRow[]>([{ date: '', time: '' }])
 
   const [offerOthers, setOfferOthers] = useState(false)
+  // "Other open dates" (owner, 2026-11-30): from the first Sunday with an open
+  // slot, up to two years from today. The first-open date fills in once the
+  // slots load, unless the sender has already typed their own window.
   const [windowFrom, setWindowFrom] = useState(todayISO())
-  const [windowTo, setWindowTo] = useState(addDaysISO(todayISO(), 90))
+  const [windowTo, setWindowTo] = useState(twoYearsFrom(todayISO()))
+  const windowTouched = useRef(false)
   const [note, setNote] = useState('')
 
   const [notOpen, setNotOpen] = useState<Record<string, string>>({})
@@ -136,6 +140,8 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
         }
       }
       setSlots(res.data.slots)
+      const firstOpenDate = res.data.slots.find((s) => s.state === 'OPEN')?.date
+      if (firstOpenDate && !windowTouched.current) setWindowFrom(firstOpenDate)
       // Keep only selections that are still open.
       const open = new Set(res.data.slots.filter((s) => s.state === 'OPEN').map((s) => s.date))
       if (startDate && !dateTicked.current && open.has(startDate)) {
@@ -368,9 +374,27 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
           {offerOthers ? (
             <XStack gap="$2" alignItems="center" flexWrap="wrap">
               <Text>Between</Text>
-              <Input width={140} value={windowFrom} onChangeText={setWindowFrom} placeholder="YYYY-MM-DD" />
+              <Input
+                width={140}
+                value={windowFrom}
+                onChangeText={(v) => {
+                  windowTouched.current = true
+                  setWindowFrom(v)
+                }}
+                placeholder="YYYY-MM-DD"
+                testID="window-from"
+              />
               <Text>and</Text>
-              <Input width={140} value={windowTo} onChangeText={setWindowTo} placeholder="YYYY-MM-DD" />
+              <Input
+                width={140}
+                value={windowTo}
+                onChangeText={(v) => {
+                  windowTouched.current = true
+                  setWindowTo(v)
+                }}
+                placeholder="YYYY-MM-DD"
+                testID="window-to"
+              />
             </XStack>
           ) : null}
         </Section>
@@ -569,4 +593,11 @@ function LectureRows({
       ) : null}
     </YStack>
   )
+}
+
+/** The same calendar date two years on (Feb 29 → Mar 1). */
+export function twoYearsFrom(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCFullYear(d.getUTCFullYear() + 2)
+  return d.toISOString().slice(0, 10)
 }
