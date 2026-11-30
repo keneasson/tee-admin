@@ -43,6 +43,12 @@ export interface InviteePickerProps {
   who?: InviteWho
   /** The inviting ecclesia (the owner may invite for another; its region is "our region"). */
   ecclesia?: string
+  /**
+   * The ecclesia sending the invitation: a new speaker's home ecclesia starts
+   * as this (owner, 2026-11-30: an RB mostly invites their own brethren), and
+   * can be changed.
+   */
+  defaultHomeEcclesia?: string
 }
 
 interface SearchResults {
@@ -58,7 +64,7 @@ type EmailMatch = { personId: string; displayName: string; ecclesia: string; inv
 type Gender = 'male' | 'female' | ''
 type Baptized = 'yes' | 'no' | ''
 
-export function InviteePicker({ onChange, programId, who = 'brethren', ecclesia }: InviteePickerProps) {
+export function InviteePicker({ onChange, programId, who = 'brethren', ecclesia, defaultHomeEcclesia }: InviteePickerProps) {
   const [mode, setMode] = useState<'search' | 'picked' | 'add'>('search')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SearchResults | null>(null)
@@ -137,6 +143,7 @@ export function InviteePicker({ onChange, programId, who = 'brethren', ecclesia 
       <AddInviteeForm
         typed={query}
         who={who}
+        defaultEcclesia={defaultHomeEcclesia}
         onPickExisting={pick}
         onBack={() => {
           setMode('search')
@@ -320,12 +327,14 @@ function UnconfirmedRow({
 function AddInviteeForm({
   typed,
   who,
+  defaultEcclesia,
   onPickExisting,
   onBack,
   onChange,
 }: {
   typed: string
   who: InviteWho
+  defaultEcclesia?: string
   onPickExisting: (p: { personId: string; displayName: string; ecclesia?: string }) => void
   onBack: () => void
   onChange: InviteePickerProps['onChange']
@@ -334,7 +343,7 @@ function AddInviteeForm({
   const [email, setEmail] = useState('')
   const [firstName, setFirstName] = useState(initial.firstName)
   const [lastName, setLastName] = useState(initial.lastName)
-  const [ecclesia, setEcclesia] = useState('')
+  const [ecclesia, setEcclesia] = useState(defaultEcclesia ?? '')
   const [gender, setGender] = useState<Gender>('')
   const [baptized, setBaptized] = useState<Baptized>('')
   const [baptismDate, setBaptismDate] = useState('')
