@@ -320,7 +320,7 @@ describe('getSlots — one function for "planned, and open?" (§4, criterion 2)'
 
   it('other open dates end at most two years from today, however late they start', async () => {
     memorialRow('2026-11-15')
-    const base = { ecclesia: ECC, type: 'memorial', inviter: RB, invitee: { personId: 'p-a' }, dates: [{ date: '2026-11-15' }] } as const
+    const base = { ecclesia: ECC, type: 'memorial', inviter: RB, invitee: { personId: 'p-a' }, dates: [{ date: '2026-11-15' }] }
     // NOW is 2026-11-12 (Toronto): the ceiling is 2028-11-12.
     const tooLate = await createInvite({ ...base, otherDatesWindow: { from: '2027-02-01', to: '2028-11-13' } })
     expect(tooLate).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
