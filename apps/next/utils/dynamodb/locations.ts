@@ -15,6 +15,7 @@ import {
 } from '@my/app/provider/dynamodb/people-index'
 import {
   deriveOfficeFlags,
+  isTestAccountEmail,
   officeRepository,
   OFFICE_ROLES,
 } from '@my/app/provider/dynamodb/repositories/office-repository'
@@ -937,6 +938,7 @@ function legacyCopyOf(item: Record<string, any>): LegacyRecordingBrotherCopy | n
   const name = String(item.recordingBrotherName || '').trim() || undefined
   const personId = String(item.recordingBrotherPersonId || '').trim() || undefined
   if (!email && !name && !personId) return null
+  if (email && isTestAccountEmail(email)) return null
   return { email, name, personId }
 }
 
@@ -962,6 +964,7 @@ export type RecordingBrotherEcclesia = EcclesiaData & { rbHolderName?: string }
  * flag off or on any error. A wrong answer makes a Recording Brother a guest.
  */
 export async function findRecordingBrotherEcclesia(email: string): Promise<RecordingBrotherEcclesia | null> {
+  if (isTestAccountEmail(email)) return null
   try {
     if (await checkFeatureFlagFromDB(FEATURE_FLAGS.PEOPLE_INDEX_SIGNIN, null)) {
       const offices = (await officeRepository.findOfficesByEmail(email))
@@ -1010,6 +1013,7 @@ export async function signInOfficeFlags(
     ) {
       return legacy
     }
+    if (isTestAccountEmail(signInEmail)) return { isRecordingBrother: false, isInterEcclesiaRep: false }
     const [held, byInbox] = await Promise.all([
       officeRepository.listOfficesHeldBy(person.personId),
       officeRepository.findOfficesByEmail(signInEmail),

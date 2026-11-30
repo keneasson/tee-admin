@@ -15,6 +15,7 @@ import { diffRecipientAddresses, type OfficeRecord } from '@my/app/provider/dyna
 const persons = new Map<string, PersonSnapshot>([
   ['named', { personId: 'named', named: true, primaryEmail: 'named@x.org' }],
   ['mailbox', { personId: 'mailbox', named: false, primaryEmail: 'Mailbox@East.org' }],
+  ['tester', { personId: 'tester', named: true, primaryEmail: 'me+hacker@x.org' }],
 ])
 
 const plan = (assignments: any[], existingOffices: OfficeRecord[] = []) =>
@@ -59,16 +60,18 @@ describe('planOfficeAssignments', () => {
     expect(plan(rows, first.offices).actions).toEqual([])
   })
 
-  it('refuses nameless holders, unknown ids and a second RB row', () => {
+  it('refuses nameless holders, test accounts, unknown ids and a second RB row', () => {
     const p = plan([
       { ecclesiaId: 'east', office: 'rb', holderPersonId: 'mailbox', confirmed: true },
+      { ecclesiaId: 'east', office: 'rep#1', holderPersonId: 'tester', confirmed: true },
+      { ecclesiaId: 'east', office: 'rep#2', inbox: 'x+hacker@x.org', confirmed: true },
       { ecclesiaId: 'nowhere', office: 'rb', confirmed: true },
       { ecclesiaId: 'west', office: 'rb', holderPersonId: 'ghost', confirmed: true },
       { ecclesiaId: 'west', office: 'rb#2', confirmed: true },
       { ecclesiaId: 'west', office: 'rb', confirmed: true },
       { ecclesiaId: 'west', office: 'rb', confirmed: true },
     ])
-    expect(p.errors.map((e) => e.row)).toEqual([1, 2, 3, 4, 6])
+    expect(p.errors.map((e) => e.row)).toEqual([1, 2, 3, 4, 5, 6, 8])
     expect(JSON.stringify(p.errors)).not.toMatch(/@/)
     // Errored rows write nothing; both ecclesias still end with an RB office.
     expect(p.actions.filter((a) => a.op !== 'createOffice')).toEqual([])
@@ -84,6 +87,7 @@ describe('planOfficeAssignments', () => {
     const predicted = predictInterEcclesiaContacts(p, persons)
     const today = legacyInterEcclesiaRecipients([
       { personId: 'mailbox', primaryEmail: 'mailbox@east.org', isInterEcclesiaRep: true },
+      { personId: 'tester', primaryEmail: 'me+hacker@x.org', isInterEcclesiaRep: true },
       { personId: 'named', primaryEmail: 'named@x.org' },
     ])
     expect([...today.keys()]).toEqual(['mailbox@east.org'])

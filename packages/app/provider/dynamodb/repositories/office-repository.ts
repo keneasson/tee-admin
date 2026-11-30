@@ -70,6 +70,16 @@ export const repOfficeId = (slot: number) => `${OFFICE_ROLES.REP}#${slot}`
  */
 export const OFFICES_ASSIGNED_MARKER = { pkey: 'OFFICES#META', skey: 'ASSIGNED' } as const
 
+/**
+ * Test accounts (plus-tagged `+hacker` addresses) are excluded from every
+ * office derivation: they never hold an office, never count as an office
+ * inbox, and never appear in an inter-ecclesia recipient list.
+ */
+export function isTestAccountEmail(email: string | null | undefined): boolean {
+  const local = (email || '').trim().toLowerCase().split('@')[0] || ''
+  return local.split('+').slice(1).some((tag) => tag.startsWith('hacker'))
+}
+
 export interface InterEcclesiaContact {
   ecclesiaId: string
   officeId: string
@@ -94,7 +104,7 @@ export interface OfficeHolder {
 export interface OfficeView {
   office: OfficeRecord
   holder: OfficeHolder | null
-  /** The office inbox, else the holder's primary address. */
+  /** The office inbox, else the holder's primary address (test accounts never count). */
   email: string | null
   via: 'office' | 'holder' | 'none'
 }
@@ -248,9 +258,9 @@ export function resolveInterEcclesiaContacts(
 
 /** Pure: an office's contact address — its own inbox wins, else its holder's primary address. */
 export function resolveOfficeView(office: OfficeRecord, holder: OfficeHolder | null): OfficeView {
-  if (office.email) return { office, holder, email: office.email, via: 'office' }
+  if (office.email && !isTestAccountEmail(office.email)) return { office, holder, email: office.email, via: 'office' }
   const holderEmail = holder?.primaryEmail?.trim().toLowerCase()
-  if (holderEmail) return { office, holder, email: holderEmail, via: 'holder' }
+  if (holderEmail && !isTestAccountEmail(holderEmail)) return { office, holder, email: holderEmail, via: 'holder' }
   return { office, holder, email: null, via: 'none' }
 }
 
@@ -263,14 +273,14 @@ export function compareOffices(a: Pick<OfficeRecord, 'kind' | 'slot' | 'role'>, 
 
 const profileKey = (personId: string) => ({ pkey: `PERSON#${personId}`, skey: 'PROFILE' })
 
-/** Holders' PROFILEs in one BatchGet per 100. */
+/** Holders' PROFILEs in one BatchGet per 100. Test accounts are dropped (they never hold an office). */
 async function loadHolders(offices: OfficeRecord[]): Promise<Map<string, OfficeHolder>> {
   const ids = [...new Set(offices.map((o) => o.holderPersonId).filter((id): id is string => !!id))]
   if (ids.length === 0) return new Map()
   const profiles = await batchGetItems<OfficeHolder & Record<string, unknown>>(ids.map(profileKey))
   return new Map(
     profiles
-      .filter((p) => p.personId)
+      .filter((p) => p.personId && !isTestAccountEmail(p.primaryEmail))
       .map((p) => [
         p.personId,
         { personId: p.personId, displayName: p.displayName, firstName: p.firstName, lastName: p.lastName, primaryEmail: p.primaryEmail },
@@ -286,10 +296,10 @@ export interface RecipientDiff {
   onlyOffices: string[]
 }
 
-/** Pure: compare two recipient address sets (case-insensitive). */
+/** Pure: compare two recipient address sets (case-insensitive; test accounts dropped from both). */
 export function diffRecipientAddresses(legacy: Iterable<string>, offices: Iterable<string>): RecipientDiff {
   const norm = (xs: Iterable<string>) =>
-    new Set([...xs].map((e) => e.trim().toLowerCase()).filter((e) => e))
+    new Set([...xs].map((e) => e.trim().toLowerCase()).filter((e) => e && !isTestAccountEmail(e)))
   const a = norm(legacy)
   const b = norm(offices)
   return {
@@ -390,7 +400,7 @@ export class OfficeRepository {
 
   /**
    * Where inter-ecclesia email for this ecclesia goes: the RB office's own
-   * inbox, else its holder's primary address (`INTER_ECCLESIA_KINDS`). Not
+   * inbox, else its holder's primary address (`INTER_ECCLESIA_KINDS`). Test accounts are skipped. Not
    * wired to the send path: sends keep today's `isInterEcclesiaRep` recipients
    * until the owner cuts over (prove parity with
    * `scripts/diff-inter-ecclesia-recipients.ts`).

@@ -19,7 +19,7 @@
  *   }
  *
  *   office            `rb`, `rep` (next free slot), `rep#<n>`, or another slug (`treasurer`)
- *   holderPersonId    the current holder; must be a NAMED person. null = vacant.
+ *   holderPersonId    the current holder; must be a NAMED person who is not a test account. null = vacant.
  *   inbox             the office's own address (a role inbox)
  *   inboxFromPersonId copy that record's primary address as the office inbox — how today's
  *                     nameless "ecclesia mailbox" records become office inboxes without retyping
@@ -27,10 +27,12 @@
  *   confirmed         only rows the owner confirmed are applied; the rest are counted and skipped
  *
  * Rules: never deletes or merges anything; every ecclesia ends with an RB
- * office (vacant if unassigned); no office holder is a nameless person.
+ * office (vacant if unassigned); no office holder is a nameless person; test
+ * accounts are excluded everywhere.
  */
 import {
   OFFICE_ROLES,
+  isTestAccountEmail,
   normalizeOfficeRole,
   parseOfficeId,
   repOfficeId,
@@ -156,7 +158,7 @@ export function planOfficeAssignments(input: {
       return
     }
 
-    // Holder: a named, real person (never an office mailbox).
+    // Holder: a named, real person (never an office mailbox, never a test account).
     const holder = row.holderPersonId ? persons.get(row.holderPersonId) : undefined
     if (row.holderPersonId && !holder) {
       errors.push({ row: rowNo, error: `holder ${row.holderPersonId} has no PROFILE` })
@@ -164,6 +166,10 @@ export function planOfficeAssignments(input: {
     }
     if (holder && !holder.named) {
       errors.push({ row: rowNo, error: `holder ${holder.personId} is a nameless record; an office mailbox is not a person (use inboxFromPersonId)` })
+      return
+    }
+    if (holder && isTestAccountEmail(holder.primaryEmail)) {
+      errors.push({ row: rowNo, error: `holder ${holder.personId} is a test account` })
       return
     }
 
@@ -176,6 +182,10 @@ export function planOfficeAssignments(input: {
         return
       }
       inbox = source.primaryEmail.trim().toLowerCase()
+    }
+    if (inbox && isTestAccountEmail(inbox)) {
+      errors.push({ row: rowNo, error: `office inbox for ${row.ecclesiaId}/${officeId} is a test account` })
+      return
     }
 
     if (officeId === OFFICE_ROLES.RECORDING_BROTHER) assignedRb.add(row.ecclesiaId)
@@ -219,7 +229,8 @@ export function predictInterEcclesiaContacts(plan: OfficePlan, persons: Map<stri
 
 /**
  * Today's path: every PROFILE with `isInterEcclesiaRep`, by primary address
- * (what `cron/sync-ses-contacts` opts into the interEcclesia topic).
+ * (what `cron/sync-ses-contacts` opts into the interEcclesia topic). Test
+ * accounts are excluded.
  */
 export function legacyInterEcclesiaRecipients(
   profiles: Array<{ personId: string; primaryEmail?: string; isInterEcclesiaRep?: boolean }>
@@ -228,6 +239,7 @@ export function legacyInterEcclesiaRecipients(
   for (const p of profiles) {
     if (!p.isInterEcclesiaRep || !p.primaryEmail) continue
     const email = p.primaryEmail.trim().toLowerCase()
+    if (isTestAccountEmail(email)) continue
     byAddress.set(email, [...(byAddress.get(email) || []), p.personId])
   }
   return byAddress
@@ -346,6 +358,7 @@ export function proposeOfficeAssignments(input: {
   let keptRbHolders = 0
 
   const people = [...input.persons]
+    .filter((p) => !isTestAccountEmail(p.primaryEmail))
     .sort((a, b) => a.personId.localeCompare(b.personId))
   const receives = (p: ProposalPerson) =>
     !!(p.isInterEcclesiaRep || p.isRecordingBrother || p.isRecorderRole || p.isRepRole || p.receivesInterEcclesia)
@@ -416,7 +429,7 @@ export function proposeOfficeAssignments(input: {
 /**
  * Today's inter-ecclesia send path (R5): the registry list keyed
  * `interEcclesia` (defaultOptIn off), so its recipients are its `opt_in`
- * subscription rows, by address. `optedOut` is
+ * subscription rows, by address. Test accounts are excluded. `optedOut` is
  * every person with an `opt_out` row on it.
  */
 export function registryListRecipients(
@@ -434,7 +447,7 @@ export function registryListRecipients(
     if (row.status === 'opt_out') optedOut.add(personId)
     if (row.status !== 'opt_in') continue
     const email = lower(row.email)
-    if (!email) continue
+    if (!email || isTestAccountEmail(email)) continue
     byAddress.set(email, [...(byAddress.get(email) || []), personId])
   }
   return { listId: list.listId as string, byAddress, optedOut }

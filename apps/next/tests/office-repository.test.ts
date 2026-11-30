@@ -20,6 +20,7 @@ import {
   applyHolderChange,
   deriveOfficeFlags,
   diffRecipientAddresses,
+  isTestAccountEmail,
   normalizeOfficeRole,
   officeRepository,
   resetOfficesAssignedCache,
@@ -73,6 +74,14 @@ describe('office model (pure)', () => {
     expect(deriveOfficeFlags([{ kind: 'treasurer', ecclesiaId: 'b' }])).toMatchObject({ isRecordingBrother: false, isInterEcclesiaRep: false })
   })
 
+  it('test accounts are +hacker plus-tags only', () => {
+    expect(isTestAccountEmail('someone+hacker@x.org')).toBe(true)
+    expect(isTestAccountEmail('Someone+Hacker2@x.org')).toBe(true)
+    expect(isTestAccountEmail('someone+123@x.org')).toBe(false)
+    expect(isTestAccountEmail('hacker@x.org')).toBe(false)
+    expect(isTestAccountEmail(undefined)).toBe(false)
+  })
+
   it('inter-ecclesia contacts: the RB office only, its inbox first, else holder; Reps and other offices never count', () => {
     const office = (role: string, extra: Partial<OfficeRecord> = {}): OfficeRecord =>
       withOfficeIndexes({
@@ -81,14 +90,17 @@ describe('office model (pure)', () => {
       })
     const cards = new Map([
       ['p1', { personId: 'p1', primaryEmail: 'Holder@x.org' }],
+      ['p2', { personId: 'p2', primaryEmail: 'me+hacker@x.org' }],
     ])
     expect(
       resolveInterEcclesiaContacts(
         [
           office('rb', { email: 'recbro@x.org', holderPersonId: 'p1' }),
           office('rb', { ecclesiaId: 'other', holderPersonId: 'p1' }),
+          office('rb', { ecclesiaId: 'tester', holderPersonId: 'p2' }),
           office('rep#1', { holderPersonId: 'p1' }),
-          office('rep#3', { email: 'x@x.org' }),
+          office('rep#2', { holderPersonId: 'p2' }),
+          office('rep#3', { email: 'x+hacker@x.org' }),
           office('treasurer', { email: 'treasurer@x.org' }),
         ],
         cards
@@ -96,11 +108,12 @@ describe('office model (pure)', () => {
     ).toEqual([
       ['rb', 'recbro@x.org', 'office'],
       ['rb', 'holder@x.org', 'holder'],
+      ['rb', null, 'none'],
     ])
   })
 
-  it('recipient diff is case-insensitive', () => {
-    expect(diffRecipientAddresses(['A@x.org', 'b@x.org'], ['a@x.org', 'c@x.org'])).toEqual({
+  it('recipient diff is case-insensitive and ignores test accounts', () => {
+    expect(diffRecipientAddresses(['A@x.org', 'b@x.org', 't+hacker@x.org'], ['a@x.org', 'c@x.org'])).toEqual({
       same: 1, onlyLegacy: ['b@x.org'], onlyOffices: ['c@x.org'],
     })
   })
@@ -221,6 +234,9 @@ describe('officeRepository', () => {
     // Signing in with the RB office's own inbox carries that office's designation.
     await officeRepository.saveOffice({ ecclesiaId: EID, role: 'rb', email: 'recbro@x.org' })
     expect(await signInOfficeFlags({ personId: 'mailbox' }, 'RecBro@x.org')).toEqual({ isRecordingBrother: true, isInterEcclesiaRep: true })
+
+    // Test accounts never get an office designation.
+    expect(await signInOfficeFlags(person, 'p1+hacker@x.org')).toEqual({ isRecordingBrother: false, isInterEcclesiaRep: false })
 
     // Flag off (the default) → stored flags.
     flag.on = false
