@@ -16,7 +16,8 @@ import type { InviteWho } from '../../provider/dynamodb/invite-program-types'
  *   "＋ {typed} isn't listed, add them".
  * Sisters / anyone programs list "Sisters" / "People" instead of the brethren groups.
  * A pick shows the person with "Change". "Add them" opens the form: email
- * (looked up), first + last name, home ecclesia, Brother / Sister, Baptized?
+ * (looked up), first + last name, home ecclesia (starts as the sender's), and
+ * Brother / Sister only when the program invites anyone (baptism lives on the profile)
  * Built for the composer: the roster picker's "Unlink" semantics don't apply.
  */
 
@@ -62,7 +63,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type EmailMatch = { personId: string; displayName: string; ecclesia: string; invitable: boolean }
 type Gender = 'male' | 'female' | ''
-type Baptized = 'yes' | 'no' | ''
 
 export function InviteePicker({ onChange, programId, who = 'brethren', ecclesia, defaultHomeEcclesia }: InviteePickerProps) {
   const [mode, setMode] = useState<'search' | 'picked' | 'add'>('search')
@@ -344,9 +344,10 @@ function AddInviteeForm({
   const [firstName, setFirstName] = useState(initial.firstName)
   const [lastName, setLastName] = useState(initial.lastName)
   const [ecclesia, setEcclesia] = useState(defaultEcclesia ?? '')
-  const [gender, setGender] = useState<Gender>('')
-  const [baptized, setBaptized] = useState<Baptized>('')
-  const [baptismDate, setBaptismDate] = useState('')
+  // A brethren program means a Brother, a sisters program a Sister: the program
+  // already says so ("Requires a baptized brother"), so only "anyone" asks.
+  // Baptism is not asked here: it is recorded on the person's profile (owner, 2026-11-30).
+  const [gender, setGender] = useState<Gender>(who === 'brethren' ? 'male' : who === 'sisters' ? 'female' : '')
   const [match, setMatch] = useState<EmailMatch | null>(null)
   const [checkedEmail, setCheckedEmail] = useState('')
   const [sharedWith, setSharedWith] = useState<EmailMatch | null>(null)
@@ -392,9 +393,6 @@ function AddInviteeForm({
       if (!firstName.trim() || !lastName.trim()) return 'Enter their first and last name.'
       if (!ecclesia) return 'Choose their home ecclesia.'
       if (!gender) return 'Choose Brother or Sister.'
-      const refusal = genderRefusal(who, gender, baptized)
-      if (refusal) return refusal
-      if (baptismDate.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(baptismDate.trim())) return 'The baptism date must be YYYY-MM-DD.'
       return null
     })()
     if (problem) {
@@ -408,10 +406,9 @@ function AddInviteeForm({
       email: emailKey,
       ecclesia,
       gender: gender === 'female' ? 'female' : 'male',
-      ...(baptized === 'yes' ? { baptized: true, ...(baptismDate.trim() ? { baptismDate: baptismDate.trim() } : {}) } : {}),
       ...(sharedWith ? { sharedEmailConfirmedNotSamePerson: true } : {}),
     })
-  }, [emailKey, checked, pendingMatch, firstName, lastName, ecclesia, gender, baptized, baptismDate, sharedWith, who])
+  }, [emailKey, checked, pendingMatch, firstName, lastName, ecclesia, gender, sharedWith, who])
 
   const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name
 
@@ -450,7 +447,7 @@ function AddInviteeForm({
             <Text fontSize="$3">
               {pendingMatch.invitable
                 ? `This email belongs to ${pendingMatch.displayName} (${pendingMatch.ecclesia || 'no ecclesia'}). Is that who you mean?`
-                : `This email belongs to ${pendingMatch.displayName} (${pendingMatch.ecclesia || 'no ecclesia'}), who ${NOT_ELIGIBLE_PHRASE[who]}.`}
+                : `This email belongs to ${pendingMatch.displayName} (${pendingMatch.ecclesia || 'no ecclesia'}). ${notEligible(who, firstOf(pendingMatch.displayName))}`}
             </Text>
             <XStack gap="$2" flexWrap="wrap">
               {pendingMatch.invitable ? (
@@ -487,77 +484,27 @@ function AddInviteeForm({
         <EcclesiaAutocomplete value={ecclesia} onChange={setEcclesia} placeholder="Start typing their ecclesia" testID="invitee-ecclesia" />
       </YStack>
 
-      <Choice
-        label="Brother or Sister"
-        value={gender}
-        options={[
-          { value: 'male', label: 'Brother' },
-          { value: 'female', label: 'Sister' },
-        ]}
-        onChange={(v) => setGender(v as Gender)}
-        testID="invitee-gender"
-      />
-      {who === 'brethren' && gender === 'female' ? (
-        <Notice tone="info">This list is for inviting brethren to speak, so the invitation won’t be sent.</Notice>
-      ) : null}
-      {who === 'sisters' && gender === 'male' ? (
-        <Notice tone="info">This program invites sisters, so the invitation won’t be sent.</Notice>
-      ) : null}
-
-      {gender !== '' && !genderRefusal(who, gender, '') ? (
-        <YStack gap="$2">
-          <Choice
-            label="Baptized? (optional)"
-            value={baptized}
-            options={[
-              { value: 'yes', label: 'Yes' },
-              { value: 'no', label: 'No' },
-            ]}
-            // Optional: tapping the chosen answer again clears it (left unrecorded).
-            onChange={(v) => setBaptized(v === baptized ? '' : (v as Baptized))}
-            testID="invitee-baptized"
-          />
-          {baptized === 'no' && who !== 'anyone' ? (
-            <Notice tone="info">
-              {who === 'sisters'
-                ? 'Only baptized sisters can be invited to this program, so the invitation won’t be sent.'
-                : 'Only baptized brethren can be invited to speak, so the invitation won’t be sent.'}
-            </Notice>
-          ) : null}
-          {baptized === '' ? (
-            <Text fontSize="$2" color="$colorSecondary">
-              Left blank, baptism stays unrecorded until someone confirms it. You can still send it.
-            </Text>
-          ) : null}
-          {baptized === 'yes' ? (
-            <YStack gap="$1">
-              <Text fontSize="$2">Baptism date (optional)</Text>
-              <Input width={160} value={baptismDate} onChangeText={setBaptismDate} placeholder="YYYY-MM-DD" testID="invitee-baptism-date" />
-            </YStack>
-          ) : null}
-        </YStack>
+      {who === 'anyone' ? (
+        <Choice
+          label="Brother or Sister"
+          value={gender}
+          options={[
+            { value: 'male', label: 'Brother' },
+            { value: 'female', label: 'Sister' },
+          ]}
+          onChange={(v) => setGender(v as Gender)}
+          testID="invitee-gender"
+        />
       ) : null}
     </YStack>
   )
 }
 
-/** Why the "add them" answers can't be sent for this program's WHO (§3a, §9b), or null. */
-function genderRefusal(who: InviteWho, gender: Gender, baptized: Baptized): string | null {
-  if (who === 'brethren') {
-    if (gender === 'female') return 'Invitations to speak are for brethren, so this can’t be sent.'
-    if (baptized === 'no') return 'Only baptized brethren can be invited to speak, so this can’t be sent.'
-  }
-  if (who === 'sisters') {
-    if (gender === 'male') return 'This program invites sisters, so this can’t be sent.'
-    if (baptized === 'no') return 'Only baptized sisters can be invited to this program, so this can’t be sent.'
-  }
-  return null
-}
-
-const NOT_ELIGIBLE_PHRASE: Record<InviteWho, string> = {
-  brethren: 'isn’t recorded as a baptized brother',
-  sisters: 'isn’t recorded as a sister',
-  anyone: 'can’t be invited',
+/** An existing person this program can't invite: what we believe, never a guess at why (owner, 2026-11-30). */
+function notEligible(who: InviteWho, first: string): string {
+  if (who === 'brethren') return `We don’t believe ${first} is a baptized brother.`
+  if (who === 'sisters') return `We don’t believe ${first} is a baptized sister.`
+  return `${first} can’t be invited.`
 }
 
 /** A required single choice: no default, every option a button. */

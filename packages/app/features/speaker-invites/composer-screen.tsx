@@ -292,6 +292,11 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
         {program ? (
           <YStack gap="$1" testID="program-preview">
             <Text fontSize="$3">{`An invitation to ${program.phrase}`}</Text>
+            {program.who === 'brethren' || program.who === 'sisters' ? (
+              <Text fontSize="$2" fontWeight="600" testID="program-requires">
+                {program.who === 'brethren' ? 'Requires a baptized brother' : 'Requires a baptized sister'}
+              </Text>
+            ) : null}
             {program.about ? (
               <Text fontSize="$2" color="$colorSecondary">
                 {program.about}
