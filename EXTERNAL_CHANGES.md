@@ -28,6 +28,7 @@ Changes in this file flag code modifications that require **matching manual upda
 - **Owner step, local only**: the scramble salt at `~/.config/tee-admin/scramble-salt` (not in the repo; keep it to get stable fakes on refresh). See `docs/STAGING_DATABASE.md` for refreshing.
 
 ### Vercel + DNS + prod data — test sign-in for preview builds (owner steps, #349)
+- **SUPERSEDED (2026-11-30)**: test people and the test ecclesia now live ONLY in the staging database (`staging-tee-admin`) and behave exactly like real ones; the code that hid them from lists/counts/search is removed. `scripts/seed-test-personas.ts` now writes `staging-tee-admin` only and refuses any non-`staging-` table. Delete any test rows still in the production `tee-admin` table (owner step). The notes below are historical.
 - **Date**: 2026-11-26
 - **Branch**: `feat/test-signin`
 - **Code change**: the sign-in page gets a "Test sign-in" box (pick a made-up test person, enter a key) on PREVIEW builds and local development only. On production the provider does not exist and `/api/auth/dev-token` and Bearer dev tokens are refused. Test people and the test ecclesia are hidden from every list, count, search and picker, and sends skip `.invalid` addresses. Nothing here works until the steps below are done.

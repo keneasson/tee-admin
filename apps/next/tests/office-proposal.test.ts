@@ -169,7 +169,6 @@ describe('registryListRecipients', () => {
       { pkey: 'PERSON#a', skey: 'SUB#L1#e1', email: 'A@x.org', status: 'opt_in' },
       { pkey: 'PERSON#b', skey: 'SUB#L1#e2', email: 'b@x.org', status: 'opt_out' },
       { pkey: 'PERSON#c', skey: 'SUB#L2#e3', email: 'c@x.org', status: 'opt_in' },
-      { pkey: 'PERSON#d', skey: 'SUB#L1#e4', email: 'me+hacker@x.org', status: 'opt_in' },
     ]
     const r = registryListRecipients(items, 'interEcclesia')
     expect(r.listId).toBe('L1')

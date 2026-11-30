@@ -1,6 +1,7 @@
 /**
- * Test personas and test ecclesias (#349) appear in no list, count, search or
- * picker. One test per path. Placeholder data only.
+ * On staging, test personas and the test ecclesia are ordinary data: they appear
+ * in every list, count, search and picker like any real record. One test per
+ * path. Placeholder data only.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
@@ -28,9 +29,9 @@ vi.mock('@my/app/provider/dynamodb/people-index', async (importOriginal) => ({
   getEcclesiaItems: vi.fn(async () => ecc.items),
 }))
 
-import { PersonRepository, withoutTestPersonas } from '@my/app/provider/dynamodb/repositories/person-repository'
+import { PersonRepository } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { derivePersonProjections } from '@my/app/provider/dynamodb/people-index/keys'
-import { getAllEcclesia, withoutTestEcclesias, getEcclesiaByCountry } from '../utils/dynamodb/locations'
+import { getAllEcclesia, getEcclesiaByCountry } from '../utils/dynamodb/locations'
 
 const real = { personId: 'real-1', firstName: 'Real', lastName: 'Person', isRecordingBrother: true, isInterEcclesiaRep: true }
 const test = { personId: 'test-1', firstName: 'Test', lastName: 'Owner', isTestPersona: true, isRecordingBrother: true, isInterEcclesiaRep: true }
@@ -42,47 +43,45 @@ beforeEach(() => {
   repo.setProjectionSync(null)
 })
 
-describe('people: no CARD / name tokens are projected for a test persona', () => {
+describe('people: a test persona is projected like anyone else', () => {
   const base = { emails: [], phones: [], ecclesiaId: 'toronto-east' }
-  it('a test persona gets no projection items (so no directory, roster, typeahead, count or email-search entry)', () => {
-    expect(derivePersonProjections({ ...base, profile: { pkey: 'PERSON#test-1', skey: 'PROFILE', ...test } })).toEqual([])
-  })
-  it('a real person still gets a card and name tokens', () => {
-    const items = derivePersonProjections({ ...base, profile: { pkey: 'PERSON#real-1', skey: 'PROFILE', ...real } })
+  it.each([
+    ['real', real],
+    ['test', test],
+  ])('a %s person gets a card and name tokens', (_label, person) => {
+    const items = derivePersonProjections({ ...base, profile: { pkey: `PERSON#${person.personId}`, skey: 'PROFILE', ...person } })
     expect(items.map((i) => i.skey)).toContain('CARD')
     expect(items.some((i) => i.skey.startsWith('NAMETOK#'))).toBe(true)
   })
 })
 
-describe('people: list queries on the repository drop test personas', () => {
-  it('withoutTestPersonas', () => {
-    expect(withoutTestPersonas([real, test] as any)).toEqual([real])
-  })
-  it('listByEcclesia (GSI2: ecclesia lists, mailing-list opt-in defaults, merge)', async () => {
+describe('people: list queries on the repository include test personas', () => {
+  const ids = (xs: any[]) => xs.map((p) => p.personId)
+  it('listByEcclesia', async () => {
     mockSend.mockResolvedValueOnce({ Items: [real, test] })
-    expect((await repo.listByEcclesia('Any')).items.map((p: any) => p.personId)).toEqual(['real-1'])
+    expect(ids((await repo.listByEcclesia('Any')).items)).toEqual(['real-1', 'test-1'])
   })
-  it('searchByName (GSI3: speaker slots, name search)', async () => {
+  it('searchByName', async () => {
     mockSend.mockResolvedValueOnce({ Items: [real, test] })
-    expect((await repo.searchByName('x')).items.map((p: any) => p.personId)).toEqual(['real-1'])
+    expect(ids((await repo.searchByName('x')).items)).toEqual(['real-1', 'test-1'])
   })
-  it('countByEcclesia (member counts) filters them out of the COUNT', async () => {
+  it('countByEcclesia counts everyone (no filter)', async () => {
     mockSend.mockResolvedValueOnce({ Count: 3 })
     await repo.countByEcclesia('Any')
-    expect((mockSend.mock.calls[0][0] as any).params.FilterExpression).toBe('attribute_not_exists(isTestPersona)')
+    expect((mockSend.mock.calls[0][0] as any).params.FilterExpression).toBeUndefined()
   })
-  it('listAll (everyone, name resolution, heads-up)', async () => {
+  it('listAll', async () => {
     vi.spyOn(repo as any, 'query').mockResolvedValue({ items: [{ personId: 'real-1' }, { personId: 'test-1' }] })
     vi.spyOn(repo as any, 'profilesInOrder').mockResolvedValue([real, test])
-    expect((await repo.listAll()).items.map((p: any) => p.personId)).toEqual(['real-1'])
+    expect(ids((await repo.listAll()).items)).toEqual(['real-1', 'test-1'])
   })
-  it('listRecordingBrothers and listInterEcclesiaReps (offices, inter-ecclesia sends)', async () => {
+  it('listRecordingBrothers and listInterEcclesiaReps', async () => {
     vi.spyOn(repo as any, 'queryPattern').mockResolvedValue([{ personId: 'real-1' }, { personId: 'test-1' }])
     vi.spyOn(repo as any, 'profilesInOrder').mockResolvedValue([real, test])
-    expect((await repo.listRecordingBrothers()).map((p) => p.personId)).toEqual(['real-1'])
-    expect((await repo.listInterEcclesiaReps()).map((p) => p.personId)).toEqual(['real-1'])
+    expect(ids(await repo.listRecordingBrothers())).toEqual(['real-1', 'test-1'])
+    expect(ids(await repo.listInterEcclesiaReps())).toEqual(['real-1', 'test-1'])
   })
-  it('a point lookup by email still finds a test persona (sign-in needs it)', async () => {
+  it('a point lookup by email finds a test persona', async () => {
     mockSend.mockResolvedValueOnce({ Items: [{ ...test, primaryEmail: 'owner@test-personas.invalid', gsi1sk: 'PERSON' }] })
     const found = await repo.getByEmail('owner@test-personas.invalid')
     expect(found?.personId).toBe('test-1')
@@ -102,7 +101,7 @@ describe('people: list queries on the repository drop test personas', () => {
   })
 })
 
-describe('ecclesias: a test ecclesia is in no list, picker, search, sharing or send', () => {
+describe('ecclesias: the test ecclesia is listed like any other', () => {
   const entry = (name: string, id: string) => ({ ecclesiaId: id, name, country: 'CA', province: 'ON', city: 'Placeville', ecclesiaPkey: `ECCLESIA#${id}`, ecclesiaSkey: name })
   beforeEach(() => {
     ecc.entries = [entry('Real Ecclesia', 'real'), entry('Test Ecclesia (preview)', 'test-ecclesia-preview')]
@@ -111,13 +110,10 @@ describe('ecclesias: a test ecclesia is in no list, picker, search, sharing or s
       { type: 'ECCLESIA', name: 'Test Ecclesia (preview)', ecclesiaId: 'test-ecclesia-preview', country: 'CA', province: 'ON', city: 'Placeville', isTest: true },
     ]
   })
-  it('withoutTestEcclesias', () => {
-    expect(withoutTestEcclesias([{ isTest: true }, {}, { isTest: false }])).toEqual([{}, { isTest: false }])
+  it('getAllEcclesia includes it', async () => {
+    expect((await getAllEcclesia()).map((e) => e.name)).toEqual(['Real Ecclesia', 'Test Ecclesia (preview)'])
   })
-  it('getAllEcclesia (directory list, nearby/sharing, RB/office pickers, mailing-list owners)', async () => {
-    expect((await getAllEcclesia()).map((e) => e.name)).toEqual(['Real Ecclesia'])
-  })
-  it('getEcclesiaByCountry (same index) drops it too', async () => {
-    expect((await getEcclesiaByCountry('CA')).map((e) => e.name)).toEqual(['Real Ecclesia'])
+  it('getEcclesiaByCountry includes it', async () => {
+    expect((await getEcclesiaByCountry('CA')).map((e) => e.name)).toEqual(['Real Ecclesia', 'Test Ecclesia (preview)'])
   })
 })

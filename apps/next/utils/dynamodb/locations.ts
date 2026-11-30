@@ -15,7 +15,6 @@ import {
 } from '@my/app/provider/dynamodb/people-index'
 import {
   deriveOfficeFlags,
-  isTestAccountEmail,
   officeRepository,
   OFFICE_ROLES,
 } from '@my/app/provider/dynamodb/repositories/office-repository'
@@ -147,22 +146,12 @@ export interface EcclesiaData {
   closedYear?: number
   closedNote?: string
   /**
-   * A made-up TEST ecclesia for preview sign-in (#349). Hidden from every list,
-   * picker, search, sharing and send; only a direct lookup by name finds it.
+   * A made-up TEST ecclesia for preview sign-in (#349). Lives only in the
+   * staging database and behaves exactly like any other ecclesia.
    */
   isTest?: boolean
   createdAt: Date
   updatedAt: Date
-}
-
-/**
- * Drop made-up test ecclesias (#349). Every ecclesia LIST (directory, pickers,
- * search, sharing, mailing-list owners) goes through `getEcclesiasFromIndex`
- * or the province/city queries, which call this. Lookup by exact name is not
- * filtered: the seed script and test sign-in need it.
- */
-export function withoutTestEcclesias<T extends { isTest?: boolean }>(list: T[]): T[] {
-  return list.filter((e) => e.isTest !== true)
 }
 
 /** Another ecclesia already has this name once generic endings are ignored ("Brantford" vs "Brantford Ecclesia"). */
@@ -329,7 +318,7 @@ const ecclesiaKey = (e: { country: string; province: string; city: string; name:
 async function getEcclesiasFromIndex(filter: { country?: string } = {}): Promise<EcclesiaData[]> {
   const entries = await listEcclesiaDirectory(filter)
   const items = await getEcclesiaItems(entries)
-  return withoutTestEcclesias(items.map(mapItemToEcclesia))
+  return items.map(mapItemToEcclesia)
 }
 
 // Ecclesia functions
@@ -559,7 +548,7 @@ export async function getEcclesiaByProvince(country: string, province: string): 
 
     if (!result.Items) return []
 
-    return withoutTestEcclesias(result.Items.map(mapItemToEcclesia))
+    return result.Items.map(mapItemToEcclesia)
   } catch (error) {
     console.error('Error getting ecclesia by province:', error)
     return []
@@ -579,7 +568,7 @@ export async function getEcclesiaByCity(country: string, province: string, city:
 
     if (!result.Items) return []
 
-    return withoutTestEcclesias(result.Items.map(mapItemToEcclesia))
+    return result.Items.map(mapItemToEcclesia)
   } catch (error) {
     console.error('Error getting ecclesia by city:', error)
     return []
@@ -948,7 +937,6 @@ function legacyCopyOf(item: Record<string, any>): LegacyRecordingBrotherCopy | n
   const name = String(item.recordingBrotherName || '').trim() || undefined
   const personId = String(item.recordingBrotherPersonId || '').trim() || undefined
   if (!email && !name && !personId) return null
-  if (email && isTestAccountEmail(email)) return null
   return { email, name, personId }
 }
 
@@ -974,7 +962,6 @@ export type RecordingBrotherEcclesia = EcclesiaData & { rbHolderName?: string }
  * flag off or on any error. A wrong answer makes a Recording Brother a guest.
  */
 export async function findRecordingBrotherEcclesia(email: string): Promise<RecordingBrotherEcclesia | null> {
-  if (isTestAccountEmail(email)) return null
   try {
     if (await checkFeatureFlagFromDB(FEATURE_FLAGS.PEOPLE_INDEX_SIGNIN, null)) {
       const offices = (await officeRepository.findOfficesByEmail(email))
@@ -1023,7 +1010,6 @@ export async function signInOfficeFlags(
     ) {
       return legacy
     }
-    if (isTestAccountEmail(signInEmail)) return { isRecordingBrother: false, isInterEcclesiaRep: false }
     const [held, byInbox] = await Promise.all([
       officeRepository.listOfficesHeldBy(person.personId),
       officeRepository.findOfficesByEmail(signInEmail),

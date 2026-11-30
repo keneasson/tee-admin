@@ -4,7 +4,7 @@
  * that belongs to an unflagged record. Pure; nothing is read or written.
  */
 import { describe, it, expect } from 'vitest'
-import { planSeed, type SeedState } from '../../../scripts/seed-test-personas'
+import { planSeed, assertStagingTable, DEFAULT_SEED_TABLE, type SeedState } from '../../../scripts/seed-test-personas'
 import { TEST_PERSONAS } from '@my/app/utils/test-personas'
 
 const empty = (): SeedState => ({
@@ -55,5 +55,14 @@ describe('planSeed', () => {
   it('only ever targets the test ecclesia and .invalid addresses', () => {
     expect(TEST_PERSONAS.every((p) => p.email.endsWith('@test-personas.invalid'))).toBe(true)
     expect(TEST_PERSONAS.filter((p) => p.office).every((p) => p.ecclesia === 'Test Ecclesia (preview)')).toBe(true)
+  })
+
+  it('writes only to a staging table and refuses production', () => {
+    expect(DEFAULT_SEED_TABLE).toBe('staging-tee-admin')
+    expect(assertStagingTable('staging-tee-admin')).toBe('staging-tee-admin')
+    expect(() => assertStagingTable('tee-admin')).toThrow(/Refusing/)
+    expect(() => assertStagingTable('')).toThrow(/Refusing/)
+    expect(() => assertStagingTable(undefined)).toThrow(/Refusing/)
+    expect(() => assertStagingTable('prod-staging-tee-admin')).toThrow(/Refusing/)
   })
 })
