@@ -137,6 +137,16 @@ export function addDaysISO(date: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
+/** Other-dates windows end at most two years from today (owner, 2026-11-30). */
+export const OTHER_DATES_MAX_YEARS = 2
+
+/** The same calendar date two years on (Feb 29 → Mar 1): the latest an other-dates window may end. */
+export function twoYearsFrom(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`)
+  d.setUTCFullYear(d.getUTCFullYear() + OTHER_DATES_MAX_YEARS)
+  return d.toISOString().slice(0, 10)
+}
+
 export function isISODate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
 }
