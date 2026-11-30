@@ -46,10 +46,20 @@ export function redactShortNotice(list: ShortNotice[] | undefined, trust: Trust)
   return list?.map((n) => (n.counterpartName ? { ...n, counterpartName: nameForTier(n.counterpartName, trust) } : n))
 }
 
-async function contactOf(personId: string): Promise<{ name: string; email: string | null } | null> {
-  const p = await personRepository.getById(personId).catch(() => null)
+async function contactOf(
+  personId: string,
+  opts: { phone?: boolean } = {}
+): Promise<{ name: string; email: string | null; phone?: string | null } | null> {
+  const [p, phones] = await Promise.all([
+    personRepository.getById(personId).catch(() => null),
+    opts.phone ? personRepository.getPhones(personId).catch(() => []) : Promise.resolve([]),
+  ])
   if (!p) return null
-  return { name: `${p.firstName} ${p.lastName}`.trim(), email: p.primaryEmail || null }
+  const contact = { name: `${p.firstName} ${p.lastName}`.trim(), email: p.primaryEmail || null }
+  if (!opts.phone) return contact
+  // The sender's own phone, for the speaker's "questions? contact …" line (owner, 2026-11-30).
+  const phone = (phones.find((x) => x.isPrimary) ?? phones[0])?.number?.trim() || null
+  return { ...contact, phone }
 }
 
 /**
@@ -123,7 +133,7 @@ export async function inviteeInviteView(
   const status = effectiveStatus(invite)
   const [inviteePerson, inviter] = await Promise.all([
     personRepository.getById(invite.inviteePersonId).catch(() => null),
-    contactOf(invite.inviterPersonId),
+    contactOf(invite.inviterPersonId, { phone: true }),
   ])
   const actionable = status === 'sent' || status === 'accepted'
   const live = actionable ? await inviteSlots(invite) : null

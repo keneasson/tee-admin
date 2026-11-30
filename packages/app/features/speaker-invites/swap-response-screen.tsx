@@ -81,16 +81,11 @@ export function SwapResponseScreen(props: SwapResponseScreenProps) {
   const theirs = formatWhen(other.date, other.time, other.tz)
 
   return (
-    <InvitePageColumn>
+    <InvitePageColumn ecclesia={swap.ecclesia} pageTitle="Swap request">
       <InviteIdentityHeader
-        title={`Swap request for ${who}`}
+        title={`Hello ${who}`}
         who={who}
         onSignInAgain={() => slots.signInAgain(props.selfUrlWithoutToken)}
-        switchedNotice={
-          identity.switched
-            ? `You were signed in as someone else, so we've switched to ${firstWord(me.name) || who}'s swap request.`
-            : null
-        }
       />
 
       <Card padding="$4" gap="$3" bordered testID="swap-summary">
