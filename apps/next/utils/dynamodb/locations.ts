@@ -147,22 +147,12 @@ export interface EcclesiaData {
   closedYear?: number
   closedNote?: string
   /**
-   * A made-up TEST ecclesia for preview sign-in (#349). Hidden from every list,
-   * picker, search, sharing and send; only a direct lookup by name finds it.
+   * A made-up TEST ecclesia for preview sign-in (#349). Lives only in the
+   * staging database and behaves exactly like any other ecclesia.
    */
   isTest?: boolean
   createdAt: Date
   updatedAt: Date
-}
-
-/**
- * Drop made-up test ecclesias (#349). Every ecclesia LIST (directory, pickers,
- * search, sharing, mailing-list owners) goes through `getEcclesiasFromIndex`
- * or the province/city queries, which call this. Lookup by exact name is not
- * filtered: the seed script and test sign-in need it.
- */
-export function withoutTestEcclesias<T extends { isTest?: boolean }>(list: T[]): T[] {
-  return list.filter((e) => e.isTest !== true)
 }
 
 /** Another ecclesia already has this name once generic endings are ignored ("Brantford" vs "Brantford Ecclesia"). */
@@ -329,7 +319,7 @@ const ecclesiaKey = (e: { country: string; province: string; city: string; name:
 async function getEcclesiasFromIndex(filter: { country?: string } = {}): Promise<EcclesiaData[]> {
   const entries = await listEcclesiaDirectory(filter)
   const items = await getEcclesiaItems(entries)
-  return withoutTestEcclesias(items.map(mapItemToEcclesia))
+  return items.map(mapItemToEcclesia)
 }
 
 // Ecclesia functions
@@ -559,7 +549,7 @@ export async function getEcclesiaByProvince(country: string, province: string): 
 
     if (!result.Items) return []
 
-    return withoutTestEcclesias(result.Items.map(mapItemToEcclesia))
+    return result.Items.map(mapItemToEcclesia)
   } catch (error) {
     console.error('Error getting ecclesia by province:', error)
     return []
@@ -579,7 +569,7 @@ export async function getEcclesiaByCity(country: string, province: string, city:
 
     if (!result.Items) return []
 
-    return withoutTestEcclesias(result.Items.map(mapItemToEcclesia))
+    return result.Items.map(mapItemToEcclesia)
   } catch (error) {
     console.error('Error getting ecclesia by city:', error)
     return []

@@ -5,6 +5,11 @@
  * Brother and Rep belong to "Test Ecclesia (preview)" (`isTest: true`), so no
  * real person, ecclesia or office is ever touched.
  *
+ * STAGING ONLY. It writes to `staging-tee-admin` (override with
+ * DYNAMODB_TABLE_ADMIN, but the name must start with `staging-`). It REFUSES to
+ * run if the resolved table is `tee-admin` or anything not prefixed `staging-`:
+ * test data must never be written to production.
+ *
  * Idempotent: it reads what exists and plans only what is missing. A second
  * run plans nothing. If a persona address already belongs to a record that is
  * NOT flagged as a test persona, the run stops with an error and writes nothing.
@@ -15,10 +20,8 @@
  *   npx tsx scripts/seed-test-personas.ts            # dry run
  *   npx tsx scripts/seed-test-personas.ts --apply    # write (owner approves first, backup first)
  *
- * Run --apply only after the owner approves, with a backup of the tee-admin
- * table in the private tee-admin-backups bucket. It is a one-shared-database
- * system: the new rows are flagged and hidden from every list, but they are real
- * rows in the production table.
+ * The staging table is a scrambled copy of production (scripts/copy-prod-to-staging.ts),
+ * so re-run this after a copy if the test people are missing.
  *
  * Credentials: AWS_* env vars if set, else the default CLI profile. Refuses to
  * run against any account other than 911911532459.
@@ -32,6 +35,16 @@ import {
 } from '../packages/app/utils/test-personas'
 
 const EXPECTED_ACCOUNT = '911911532459'
+export const DEFAULT_SEED_TABLE = 'staging-tee-admin'
+
+/** Throws unless `table` is a staging table. Test data must never reach production. */
+export function assertStagingTable(table: string | undefined): string {
+  const name = (table || '').trim()
+  if (!name.startsWith('staging-')) {
+    throw new Error(`Refusing to seed test personas into table "${name || '(unset)'}": only staging-* tables are allowed`)
+  }
+  return name
+}
 
 export interface SeedState {
   ecclesiaExists: boolean
@@ -118,6 +131,10 @@ function loadCredentials() {
 
 async function main() {
   const apply = process.argv.includes('--apply')
+  // Point the repositories at the staging table BEFORE they are imported, then
+  // refuse to continue unless that is what they resolved.
+  process.env.DYNAMODB_TABLE_ADMIN = process.env.DYNAMODB_TABLE_ADMIN || DEFAULT_SEED_TABLE
+  assertStagingTable(process.env.DYNAMODB_TABLE_ADMIN)
   loadCredentials()
 
   const { personRepository } = await import('../packages/app/provider/dynamodb/repositories/person-repository')
@@ -125,6 +142,10 @@ async function main() {
     '../packages/app/provider/dynamodb/repositories/office-repository'
   )
   const { getEcclesiaByName, createEcclesia } = await import('../apps/next/utils/dynamodb/locations')
+
+  const { tableNames } = await import('../packages/app/provider/dynamodb/config')
+  assertStagingTable(tableNames.admin)
+  console.log(`Target table: ${tableNames.admin}`)
 
   const ecclesia = await getEcclesiaByName(TEST_ECCLESIA_NAME)
   const people: SeedState['people'] = {}

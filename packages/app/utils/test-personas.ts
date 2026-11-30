@@ -4,7 +4,8 @@
  * Every persona carries `isTestPersona: true` and an address on the reserved
  * `.invalid` domain (RFC 2606: it can never be registered, so mail can never
  * be delivered). The Recording Brother and Rep belong to a flagged TEST
- * ecclesia, so no real ecclesia's offices are ever touched.
+ * ecclesia. They live only in the staging database and behave like real
+ * people (the send guard just never emails the `.invalid` addresses).
  *
  * Pure: no platform imports, no I/O. The seed script, the sign-in provider and
  * the send guard all read this one list.

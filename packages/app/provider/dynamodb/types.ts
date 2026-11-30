@@ -509,10 +509,10 @@ export interface PersonRecord extends BaseRecord {
   rbEmailPreference?: 'personal' | 'ecclesia'  // Which email to use for inter-ecclesia
   rbEcclesiaEmail?: string                      // Ecclesia-specific RB email (only when preference is 'ecclesia')
 
-  // Made-up test person for preview-build sign-in (#349). Hidden from every
-  // list, count, search and send: no CARD/NAMETOK projection is written, the
-  // list queries drop it, and the send guard skips it. Seeded only by
-  // scripts/seed-test-personas.ts.
+  // Made-up test person for preview-build sign-in (#349). Lives only in the
+  // staging database and behaves like any other person; the send guard never
+  // emails its reserved .invalid address, and test sign-in refuses to sign in
+  // as anyone who is not flagged. Seeded only by scripts/seed-test-personas.ts.
   isTestPersona?: boolean
 
   // Auth fields (unified from USER# records)
