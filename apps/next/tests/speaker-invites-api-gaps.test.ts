@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   listByEcclesia: vi.fn(),
   searchPeopleByNamePrefix: vi.fn(),
   getById: vi.fn(),
+  getPhones: vi.fn(),
   getInvite: vi.fn(),
   resendInvite: vi.fn(),
   inviteSlots: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock('@/utils/auth-trust', async () => {
 })
 vi.mock('@/utils/session-person', () => ({ personForSessionEmail: h.personForSessionEmail }))
 vi.mock('@my/app/provider/dynamodb/repositories/person-repository', () => ({
-  personRepository: { listByEcclesia: h.listByEcclesia, getById: h.getById },
+  personRepository: { listByEcclesia: h.listByEcclesia, getById: h.getById, getPhones: h.getPhones },
 }))
 vi.mock('@my/app/provider/dynamodb/people-index', () => ({
   peopleIndexReady: async () => true,
@@ -71,6 +72,7 @@ beforeEach(() => {
   __setClock(() => new Date('2026-11-12T12:00:00.000Z'))
   h.personForSessionEmail.mockImplementation(async (email: string) => people[email] ?? null)
   h.getById.mockResolvedValue(null)
+  h.getPhones.mockResolvedValue([])
 })
 
 describe('/api/roster/resolve-candidates stays admin/owner-only (inviters use /api/speaker-invites/candidates)', () => {
@@ -176,6 +178,26 @@ describe('InviteeInviteView additions', () => {
       ['2026-12-16', 'OPEN', undefined, undefined],
     ])
     expect(JSON.stringify(view)).not.toContain('speakerPersonId')
+  })
+
+  it("the inviter's contact carries their primary phone (the speaker's \"questions?\" line)", async () => {
+    h.getPhones.mockImplementation(async (id: string) =>
+      id === 'p-rb'
+        ? [
+            { number: '555-0101', isPrimary: false, order: 0 },
+            { number: '555-0102', isPrimary: true, order: 1 },
+          ]
+        : []
+    )
+    const view = await inviteeInviteView(accepted, 'recognized')
+    expect(view.inviter).toEqual({ name: 'Rob Recorder', email: 'rb@example.test', phone: '555-0102' })
+    // Only the inviter's phones are read, never the speaker's.
+    expect(h.getPhones.mock.calls.map((c) => c[0])).toEqual(['p-rb'])
+  })
+
+  it('an inviter with no phone on file has phone null', async () => {
+    const view = await inviteeInviteView(accepted, 'recognized')
+    expect(view.inviter).toEqual({ name: 'Rob Recorder', email: 'rb@example.test', phone: null })
   })
 
   it('a waiting invite carries no appointment fields', async () => {

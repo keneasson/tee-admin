@@ -4,54 +4,73 @@ import { AlertTriangle, Info } from '@tamagui/lucide-icons'
 import type { InviteContactView, ShortNotice } from './types'
 import { formatDate } from './format'
 import type { InviteIdentityState, InviteIdentitySlots } from './use-invite-identity'
+import { Banner } from '../banner'
+import { HeaderEcclesiaProvider } from '../../provider/ecclesia/header-ecclesia-context'
 
-/** Narrow centred column shared by the invite pages (they have no admin chrome). */
-export function InvitePageColumn({ children }: { children: ReactNode }) {
+/**
+ * The invite pages' frame: the site banner naming the INVITING ecclesia (not
+ * the reader's own, which may be no one or someone else on a shared phone),
+ * then a narrow centred column. `ecclesia` is null until the invitation loads;
+ * the banner shows the brand's own title meanwhile.
+ */
+export function InvitePageColumn({
+  children,
+  ecclesia = null,
+  pageTitle,
+}: {
+  children: ReactNode
+  ecclesia?: string | null
+  pageTitle?: string
+}) {
   return (
-    <YStack width="100%" maxWidth={640} alignSelf="center" padding="$4" gap="$4">
-      {children}
+    <YStack width="100%" paddingTop="$4" gap="$2">
+      <HeaderEcclesiaProvider value={ecclesia}>
+        <Banner pageTitle={pageTitle} />
+      </HeaderEcclesiaProvider>
+      <YStack width="100%" maxWidth={640} alignSelf="center" padding="$4" gap="$4">
+        {children}
+      </YStack>
     </YStack>
   )
 }
 
 /**
- * "Invitation for Brother {Surname}. (Not Brother {Surname}? Sign in again)" — the
- * title follows the recorded gender (§9b: Brother / Sister / first name) —
- * the page always names who it is acting as (spec §6).
+ * "Hello Brother {Surname}" and who the page is acting as, stated plainly:
+ * "You're signed in as Brother {Surname}. Not you? Sign in again" (spec §6;
+ * owner 2026-11-30: say who they ARE signed in as, never "you were someone
+ * else"). The title follows the recorded gender (§9b).
  */
 export function InviteIdentityHeader({
   title,
   who,
   onSignInAgain,
-  switchedNotice,
 }: {
   title: string
   who: string
   onSignInAgain: () => void
-  switchedNotice?: string | null
 }) {
   return (
     <YStack gap="$2">
       <Heading size="$8" testID="invite-heading">
         {title}
       </Heading>
-      <Text
-        fontSize="$2"
-        color="$colorSecondary"
-        textDecorationLine="underline"
-        cursor="pointer"
-        role="link"
-        testID="invite-sign-in-again"
-        onPress={onSignInAgain}
-        hoverStyle={{ color: '$color' }}
-      >
-        (Not {who}? Sign in again)
-      </Text>
-      {switchedNotice ? (
-        <Notice tone="info" testID="invite-switched-notice">
-          {switchedNotice}
-        </Notice>
-      ) : null}
+      <XStack gap="$1" flexWrap="wrap" alignItems="baseline">
+        <Text fontSize="$2" color="$colorSecondary" testID="invite-signed-in-as">
+          {`You’re signed in as ${who}.`}
+        </Text>
+        <Text
+          fontSize="$2"
+          color="$colorSecondary"
+          textDecorationLine="underline"
+          cursor="pointer"
+          role="link"
+          testID="invite-sign-in-again"
+          onPress={onSignInAgain}
+          hoverStyle={{ color: '$color' }}
+        >
+          Not you? Sign in again
+        </Text>
+      </XStack>
     </YStack>
   )
 }
@@ -103,13 +122,17 @@ export function ShortNoticeCallout({ notices }: { notices: ShortNotice[] | undef
   )
 }
 
+/**
+ * "If you have any questions please reply to the original email or contact
+ * {name}, {email}, {phone}" (owner, 2026-11-30).
+ */
 export function InviterContactLine({ inviter }: { inviter: InviteContactView | null | undefined }) {
-  if (!inviter) {
-    return <Paragraph color="$colorSecondary">Reply to the email that brought you here and the sender will help.</Paragraph>
-  }
+  const reach = inviter ? [inviter.name, inviter.email, inviter.phone].filter((x): x is string => !!x?.trim()) : []
   return (
     <Paragraph color="$colorSecondary" testID="inviter-contact">
-      {`Questions? Contact ${inviter.name}${inviter.email ? ` at ${inviter.email}` : ''}.`}
+      {reach.length > 0
+        ? `If you have any questions please reply to the original email or contact ${reach.join(', ')}.`
+        : 'If you have any questions please reply to the original email.'}
     </Paragraph>
   )
 }
@@ -123,6 +146,7 @@ export function InviteIdentityStates<T>({
   slots,
   callbackUrl,
   noun,
+  testCopy = false,
 }: {
   identity: InviteIdentityState<T>
   slots: InviteIdentitySlots
@@ -130,6 +154,8 @@ export function InviteIdentityStates<T>({
   callbackUrl: string
   /** "invitation" | "swap request" */
   noun: string
+  /** The link came from a TEST copy (`test=1`), whose {noun} was never saved. */
+  testCopy?: boolean
 }) {
   if (identity.phase === 'loading') return <LoadingState label={noun} />
 
@@ -163,6 +189,18 @@ export function InviteIdentityStates<T>({
             Sign in as someone else
           </Button>
         </XStack>
+      </Card>
+    )
+  }
+
+  if (identity.phase === 'not-found' && testCopy) {
+    return (
+      <Card padding="$5" gap="$3" bordered testID="invite-test-copy">
+        <Heading size="$6">This was a test copy</Heading>
+        <Paragraph>
+          A test {noun} is only a preview of the email, so nothing was saved and its buttons don’t open anything. When
+          you send the real {noun}, these buttons open this page for the person you invited.
+        </Paragraph>
       </Card>
     )
   }

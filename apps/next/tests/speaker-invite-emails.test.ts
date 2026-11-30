@@ -177,6 +177,13 @@ describe('invitation', () => {
     expect(h.generateEcclesiaToken).not.toHaveBeenCalledWith('alex@example.test')
     expect(h.claimEmail).not.toHaveBeenCalled()
   })
+
+  it('a TEST copy keeps the other-dates button, and its links say test=1 (the invite was never saved)', async () => {
+    await sendInvitationEmail(invite(), { testTo: 'rb@example.test' })
+    const props = lastRender('invitation')
+    expect(props.dateOptions[0].url).toBe('https://tee-admin.com/invite/inv-1?token=tok-rb%40example.test&test=1&date=2026-11-15')
+    expect(props.otherDatesUrl).toBe('https://tee-admin.com/invite/inv-1?token=tok-rb%40example.test&test=1#other-dates')
+  })
 })
 
 describe('idempotency (exhorter heads-up pattern)', () => {

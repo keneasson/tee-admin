@@ -208,11 +208,16 @@ async function deliver(d: Delivery): Promise<boolean> {
   return true
 }
 
-/** Link builder for one recipient's token. */
-function linker(base: string, token: string) {
+/**
+ * Link builder for one recipient's token. A TEST copy's invitation is never
+ * saved, so its links carry `test=1` and the page explains that instead of
+ * saying the invitation can't be found.
+ */
+function linker(base: string, token: string, test = false) {
   const t = encodeURIComponent(token)
+  const testFlag = test ? '&test=1' : ''
   return {
-    invite: (inviteId: string, suffix = '') => `${base}/invite/${inviteId}?token=${t}${suffix}`,
+    invite: (inviteId: string, suffix = '') => `${base}/invite/${inviteId}?token=${t}${testFlag}${suffix}`,
     swap: (swapId: string, suffix = '') => `${base}/invite/swap/${swapId}?token=${t}${suffix}`,
     ics: (inviteId: string) => `${base}/api/invite/${inviteId}/ics?token=${t}`,
   }
@@ -258,7 +263,7 @@ export async function sendInvitationEmail(invite: SpeakerInviteRecord, options: 
   ])
 
   const token = await generateEcclesiaToken(to)
-  const links = linker(base, token)
+  const links = linker(base, token, test)
   const wording = inviteWording(invite)
   const rendered = await renderSpeakerInvitation({
     inviteType: invite.type,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { YStack, XStack, Text, Heading, Card, Paragraph, Button, TextArea, Anchor, Separator, Spinner } from '@my/ui'
 import { CalendarPlus, Download } from '@tamagui/lucide-icons'
 import { callApi, withToken } from './api'
@@ -19,10 +19,15 @@ import type { InviteActionResponse, InviteApiError, InviteeInviteView, ShortNoti
 /**
  * The invitee's page, `/invite/{inviteId}?token=…[&date=…]` (spec §6, §9).
  *
- * Before acceptance: the offered dates as large buttons (`?date=` preselects
- * one) and a Confirm button. Nothing changes until Confirm is pressed — the
- * page load is a GET. After acceptance it is the manage view: calendar links,
- * then Change date / Swap with another speaker / Cancel.
+ * Before acceptance it is a CONFIRMATION, not a re-run of the choice (owner,
+ * 2026-11-30): the date picked in the email (`?date=`) is shown alone with
+ * [Confirm] and [Show me the other options]. The options list is a picker:
+ * choosing a date returns to that one-line confirmation. When the picked date
+ * is no longer open, the page says so and opens the options straight away.
+ * Nothing changes until Confirm is pressed — the page load is a GET.
+ *
+ * After acceptance it is the manage view: calendar links, then Change date /
+ * Swap with another speaker / Cancel.
  */
 
 export interface StepUpRenderArgs {
@@ -36,6 +41,8 @@ export interface InviteeInviteScreenProps {
   token: string | null
   /** `?date=` from the email's date button. Only preselects; never submits. */
   preselectDate: string | null
+  /** `?test=1`: the link came from a test copy, whose invitation was never saved. */
+  testCopy?: boolean
   slots: InviteIdentitySlots
   /** This page (path + query): where sign-in returns to. */
   selfUrl: string
@@ -59,20 +66,13 @@ export function InviteeInviteScreen(props: InviteeInviteScreenProps) {
   const who = brotherName(invite?.invitee)
 
   return (
-    <InvitePageColumn>
+    <InvitePageColumn ecclesia={invite?.ecclesia ?? null} pageTitle={invite ? invitationTitle(invite) : undefined}>
       {identity.phase === 'ready' && invite ? (
         <>
           <InviteIdentityHeader
-            title={`Invitation for ${who}`}
+            title={`Hello ${who}`}
             who={who}
             onSignInAgain={() => slots.signInAgain(props.selfUrlWithoutToken)}
-            switchedNotice={
-              identity.switched
-                ? `You were signed in as someone else, so we've switched to ${
-                    invite.invitee.firstName || who
-                  }'s invitation.`
-                : null
-            }
           />
           <InviteBody
             invite={invite}
@@ -86,10 +86,28 @@ export function InviteeInviteScreen(props: InviteeInviteScreenProps) {
           />
         </>
       ) : (
-        <InviteIdentityStates identity={identity} slots={slots} callbackUrl={props.selfUrl} noun="invitation" />
+        <InviteIdentityStates
+          identity={identity}
+          slots={slots}
+          callbackUrl={props.selfUrl}
+          noun="invitation"
+          testCopy={props.testCopy}
+        />
       )}
     </InvitePageColumn>
   )
+}
+
+/** "Invitation to exhort", under the ecclesia's name in the banner. */
+function invitationTitle(invite: InviteeInviteView): string {
+  const phrase = invite.phrase || inviteWording({ type: invite.type }).phrase
+  return phrase ? `Invitation to ${phrase}` : 'Speaker invitation'
+}
+
+/** "Sunday, April 4, 2027 at 11:00 a.m." */
+function slotWhenLong(slot: Pick<Slot, 'date' | 'time'>): string {
+  const t = formatTime(slot.time)
+  return t ? `${formatDate(slot.date)} at ${t}` : formatDate(slot.date)
 }
 
 interface BodyProps extends InviteeInviteScreenProps {
@@ -102,9 +120,7 @@ interface BodyProps extends InviteeInviteScreenProps {
 
 function InviteBody(props: BodyProps) {
   const { invite, shortNotice } = props
-  // The program's wording as sent (§3a); an older server's view falls back to the type's wording.
   const phrase = invite.phrase || inviteWording({ type: invite.type }).phrase
-  const intro = `An invitation to ${phrase} at ${invite.ecclesia}`
 
   if (invite.status === 'cancelled' || invite.status === 'expired') {
     return (
@@ -112,7 +128,9 @@ function InviteBody(props: BodyProps) {
         <Heading size="$6">
           {invite.status === 'cancelled' ? 'This invitation was cancelled' : 'This invitation has expired'}
         </Heading>
-        <Paragraph>{`${intro}${invite.acceptedDate ? ` on ${formatDate(invite.acceptedDate)}` : ''} is no longer open.`}</Paragraph>
+        <Paragraph>{`This invitation to ${phrase} at ${invite.ecclesia}${
+          invite.acceptedDate ? ` on ${formatDate(invite.acceptedDate)}` : ''
+        } is no longer open.`}</Paragraph>
         <InviterContactLine inviter={invite.inviter} />
       </Card>
     )
@@ -120,25 +138,24 @@ function InviteBody(props: BodyProps) {
 
   return (
     <YStack gap="$4">
-      <YStack gap="$2">
-        <Text fontSize="$5">{intro}</Text>
-        {invite.about ? (
-          <Text fontSize="$3" color="$colorSecondary" testID="invite-about">
-            {invite.about}
-          </Text>
-        ) : null}
-        {invite.note ? (
-          <Card padding="$3" bordered>
-            <Text fontStyle="italic">{invite.note}</Text>
-            {invite.inviter ? (
-              <Text fontSize="$2" color="$colorSecondary" marginTop="$1">{`— ${invite.inviter.name}`}</Text>
-            ) : null}
-          </Card>
-        ) : null}
-      </YStack>
+      {/* The note as written: no attribution (owner, 2026-11-30); a signature belongs in the note. */}
+      {invite.note ? (
+        <Paragraph fontSize="$5" whiteSpace="pre-wrap" testID="invite-note">
+          {invite.note}
+        </Paragraph>
+      ) : null}
       <ShortNoticeCallout notices={shortNotice} />
       {invite.status === 'accepted' ? <ManageView {...props} /> : <AcceptView {...props} />}
       <InviterContactLine inviter={invite.inviter} />
+      <Paragraph color="$colorSecondary" testID="invite-what-next">
+        {invite.status === 'accepted'
+          ? `Thanks for accepting the invitation. You’ll receive a confirmation email${
+              invite.type === 'memorial' ? ', and a reminder email closer to the date' : ''
+            }.`
+          : `Thanks for accepting the invitation. You’ll receive a confirmation email immediately${
+              invite.type === 'memorial' ? ', and a reminder email closer to the date' : ''
+            }.`}
+      </Paragraph>
     </YStack>
   )
 }
@@ -152,17 +169,22 @@ function AcceptView({ invite, token, preselectDate, onInvite, handleRefusal }: B
   const [takenOpenDates, setTakenOpenDates] = useState<Slot[] | null>(null)
   const offered = takenOpenDates ?? invite.offeredDates
   const others = takenOpenDates ? null : invite.otherDates
-  const selectable = useMemo(
-    () => new Set([...offered, ...(others ?? [])].filter((s) => s.state === 'OPEN').map((s) => s.date)),
-    [offered, others]
-  )
-  const [selected, setSelected] = useState<string | null>(
-    preselectDate && selectable.has(preselectDate) ? preselectDate : null
+  const all = useMemo(() => [...offered, ...(others ?? [])], [offered, others])
+  const isOpen = useCallback((date: string | null) => !!date && all.some((s) => s.date === date && s.state === 'OPEN'), [all])
+  const anyOpen = all.some((s) => s.state === 'OPEN')
+
+  // The email's pick, when it is still open. A pick that is gone is "unavailable":
+  // say so, and open the options (owner, 2026-11-30: a backup for a stale pick).
+  const preselectOpen = isOpen(preselectDate)
+  const [selected, setSelected] = useState<string | null>(preselectOpen ? preselectDate : null)
+  const [unavailable, setUnavailable] = useState<string | null>(preselectDate && !preselectOpen ? preselectDate : null)
+  const [picking, setPicking] = useState(!preselectOpen)
+  // The email's "View more dates" link lands on #other-dates: open them straight away.
+  const [showOthers, setShowOthers] = useState(
+    () => typeof window !== 'undefined' && window.location?.hash === '#other-dates'
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useScrollToHash('other-dates', others !== null)
 
   const confirm = async () => {
     if (!selected) return
@@ -177,61 +199,103 @@ function AcceptView({ invite, token, preselectDate, onInvite, handleRefusal }: B
     if (await handleRefusal(res.error)) return
     if (res.error.code === 'SLOT_TAKEN') {
       setTakenOpenDates(res.error.openDates ?? [])
+      setUnavailable(selected)
       setSelected(null)
+      setPicking(true)
       return
     }
     setError(res.error.error || 'We couldn’t save your answer. Please try again.')
   }
 
-  const selectedSlot = [...offered, ...(others ?? [])].find((s) => s.date === selected)
+  const pick = (date: string) => {
+    setSelected(date)
+    setUnavailable(null)
+    setPicking(false)
+    setShowOthers(false)
+  }
+
+  const selectedSlot = all.find((s) => s.date === selected)
+
+  if (!picking && selectedSlot) {
+    return (
+      <YStack gap="$4" testID="invite-confirm-step">
+        <Paragraph fontSize="$6">
+          {'Please confirm you’ve selected '}
+          <Text fontSize="$6" fontWeight="700" testID="invite-selected-date">
+            {slotWhenLong(selectedSlot)}
+          </Text>
+        </Paragraph>
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <YStack gap="$3" alignItems="flex-start">
+          <Button
+            variant="action"
+            size="$5"
+            disabled={busy}
+            opacity={busy ? 0.6 : 1}
+            onPress={confirm}
+            icon={busy ? <Spinner size="small" /> : undefined}
+            testID="invite-confirm"
+          >
+            Confirm
+          </Button>
+          <Button variant="outlined" size="$4" disabled={busy} onPress={() => setPicking(true)} testID="invite-show-options">
+            Show me the other options
+          </Button>
+        </YStack>
+      </YStack>
+    )
+  }
+
+  const offeredOpen = offered.filter((s) => s.state === 'OPEN').length
+  const othersOpen = (others ?? []).filter((s) => s.state === 'OPEN').length
 
   return (
-    <YStack gap="$4">
-      {takenOpenDates ? (
+    <YStack gap="$4" testID="invite-options">
+      {unavailable ? (
         <Notice tone="warning" testID="slot-taken">
-          {takenOpenDates.some((s) => s.state === 'OPEN')
-            ? 'That date was just taken. These dates are still open:'
-            : 'That date was just taken, and no other dates are open right now.'}
+          {anyOpen
+            ? `Sorry, ${formatDate(unavailable)} is no longer available. Please choose another date.`
+            : `Sorry, ${formatDate(unavailable)} is no longer available, and no other dates are open right now. Please reply to the email and we’ll find another time.`}
         </Notice>
       ) : null}
 
       <SlotChoiceList
-        heading={takenOpenDates ? 'Still open' : 'Choose a date'}
+        heading={takenOpenDates ? 'Still open' : 'The dates you were offered'}
         slots={offered}
         selected={selected}
-        onSelect={setSelected}
+        onSelect={pick}
         testPrefix="offered"
       />
 
-      {others ? (
-        <YStack id="other-dates" nativeID="other-dates" gap="$2" testID="other-dates">
-          <Separator />
-          <SlotChoiceList
-            heading="Other open dates"
-            slots={others}
-            selected={selected}
-            onSelect={setSelected}
-            testPrefix="other"
-            emptyText="No other dates are open in this period."
-          />
-        </YStack>
+      {others && others.length > 0 ? (
+        showOthers || (offeredOpen === 0 && othersOpen > 0) ? (
+          <YStack id="other-dates" nativeID="other-dates" gap="$2" testID="other-dates">
+            <Separator />
+            <SlotChoiceList
+              heading="Other open dates"
+              slots={others.filter((s) => s.state === 'OPEN')}
+              selected={selected}
+              onSelect={pick}
+              testPrefix="other"
+              emptyText="No other dates are open in this period."
+            />
+          </YStack>
+        ) : othersOpen > 0 ? (
+          <XStack>
+            <Button variant="outlined" onPress={() => setShowOthers(true)} testID="invite-show-other-dates">
+              {`Show ${othersOpen} more open ${othersOpen === 1 ? 'date' : 'dates'}`}
+            </Button>
+          </XStack>
+        ) : null
       ) : null}
 
-      {error ? <Notice tone="error">{error}</Notice> : null}
-
-      <XStack>
-        <Button
-          variant="action"
-          size="$5"
-          disabled={!selected || busy}
-          opacity={!selected || busy ? 0.6 : 1}
-          onPress={confirm}
-          icon={busy ? <Spinner size="small" /> : undefined}
-          testID="invite-confirm"
-        >
-          {selectedSlot ? `Confirm ${formatDate(selectedSlot.date, { short: true })}` : 'Choose a date to confirm'}
-        </Button>
-      </XStack>
+      {selectedSlot ? (
+        <XStack>
+          <Button variant="outlined" onPress={() => setPicking(false)} testID="invite-keep-selected">
+            {`Keep ${formatDate(selectedSlot.date)}`}
+          </Button>
+        </XStack>
+      ) : null}
     </YStack>
   )
 }
@@ -272,15 +336,6 @@ function SlotChoiceList({
       })}
     </YStack>
   )
-}
-
-/** Scroll to `#id` once the async content that holds it has rendered (web only). */
-function useScrollToHash(id: string, present: boolean) {
-  useEffect(() => {
-    if (!present || typeof document === 'undefined') return
-    if (typeof window === 'undefined' || window.location.hash !== `#${id}`) return
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [id, present])
 }
 
 // ---------------------------------------------------------------------------

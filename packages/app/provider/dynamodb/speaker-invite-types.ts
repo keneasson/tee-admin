@@ -288,6 +288,8 @@ export interface AppointmentPlaceView {
 export interface InviteContactView {
   name: string
   email: string | null
+  /** The inviter's phone, on the speaker's page only. */
+  phone?: string | null
 }
 
 /** GET /api/invite/{inviteId} → `invite`. */

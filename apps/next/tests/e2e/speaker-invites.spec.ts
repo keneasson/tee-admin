@@ -12,6 +12,7 @@ const TOKEN = 'test-token'
 const D1 = '2030-03-03'
 const D2 = '2030-03-10'
 const D3 = '2030-03-17'
+const D4 = '2030-03-24'
 
 const slot = (date: string, state: 'OPEN' | 'FILLED' | 'NO_MEETING' = 'OPEN', extra: Record<string, unknown> = {}) => ({
   date,
@@ -27,8 +28,9 @@ function invite(overrides: Record<string, unknown> = {}) {
     ecclesia: 'Example Ecclesia',
     type: 'memorial',
     status: 'sent',
-    invitee: { firstName: 'Sam', lastName: 'Placeholder' },
-    inviter: { name: 'Pat Inviter', email: 'inviter@example.test' },
+    invitee: { firstName: 'Sam', lastName: 'Placeholder', title: 'Brother' },
+    inviter: { name: 'Pat Inviter', email: 'inviter@example.test', phone: '555-0100' },
+    note: 'Looking forward to having you with us.',
     offeredDates: [slot(D1), slot(D2), slot(D3, 'FILLED', { speakerName: 'Alex' })],
     otherDates: null,
     swapAvailable: false,
@@ -68,7 +70,7 @@ async function mockAuth(page: Page, calls: string[], session: () => Record<strin
 }
 
 test.describe('Speaker invitation page', () => {
-  test('a preselected date changes nothing until Confirm is pressed', async ({ page }) => {
+  test('the date picked in the email is a confirmation: one date, Confirm, nothing posts until pressed', async ({ page }) => {
     const posts: unknown[] = []
     await mockAuth(page, [])
     await page.route(`**/api/invite/${INVITE_ID}**`, async (route) => {
@@ -76,23 +78,28 @@ test.describe('Speaker invitation page', () => {
         posts.push(route.request().postDataJSON())
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: accepted(D2) }) })
       }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: invite(), actor: { trust: 'recognized' } }) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: invite({ otherDates: [slot(D4)] }), actor: { trust: 'recognized' } }) })
     })
 
     await page.goto(`/invite/${INVITE_ID}?token=${TOKEN}&date=${D2}`)
-    await expect(page.getByTestId('invite-heading')).toHaveText('Invitation for Brother Placeholder')
-    await expect(page.getByText('(Not Brother Placeholder? Sign in again)')).toBeVisible()
-
-    const confirm = page.getByTestId('invite-confirm')
-    await expect(confirm).toContainText('Confirm')
-    await expect(confirm).toContainText('10')
-    // The filled date is shown, labelled, and not selectable.
-    await expect(page.getByTestId(`offered-date-${D3}`)).toContainText('Filled: Alex')
+    await expect(page.getByTestId('invite-heading')).toHaveText('Hello Brother Placeholder')
+    await expect(page.getByTestId('invite-signed-in-as')).toHaveText('You’re signed in as Brother Placeholder.')
+    // The banner names the INVITING ecclesia.
+    await expect(page.getByRole('heading', { name: 'Example Ecclesia' })).toBeVisible()
+    // The note, with no attribution.
+    await expect(page.getByTestId('invite-note')).toHaveText('Looking forward to having you with us.')
+    await expect(page.getByTestId('invite-selected-date')).toContainText('March 10, 2030')
+    // Only the picked date: no lists until asked.
+    await expect(page.getByTestId(`offered-date-${D1}`)).toHaveCount(0)
+    await expect(page.getByTestId('other-dates')).toHaveCount(0)
+    await expect(page.getByTestId('inviter-contact')).toHaveText(
+      'If you have any questions please reply to the original email or contact Pat Inviter, inviter@example.test, 555-0100.'
+    )
 
     await page.waitForTimeout(500)
     expect(posts).toHaveLength(0)
 
-    await confirm.click()
+    await page.getByTestId('invite-confirm').click()
     await expect(page.getByTestId('booking')).toBeVisible()
     expect(posts).toEqual([{ action: 'accept', date: D2, token: TOKEN }])
     await expect(page.getByTestId('ics-link')).toHaveAttribute('href', `/api/invite/${INVITE_ID}/ics?token=${TOKEN}`)
@@ -100,7 +107,46 @@ test.describe('Speaker invitation page', () => {
     await expect(page.getByTestId('google-calendar-link')).toBeVisible()
   })
 
-  test('SLOT_TAKEN shows "just taken" and the dates still open', async ({ page }) => {
+  test('"Show me the other options" lists the dates; picking one returns to the confirmation', async ({ page }) => {
+    const posts: unknown[] = []
+    await mockAuth(page, [])
+    await page.route(`**/api/invite/${INVITE_ID}**`, async (route) => {
+      if (route.request().method() === 'POST') {
+        posts.push(route.request().postDataJSON())
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: accepted(D4) }) })
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: invite({ otherDates: [slot(D4)] }), actor: { trust: 'recognized' } }) })
+    })
+
+    await page.goto(`/invite/${INVITE_ID}?token=${TOKEN}&date=${D2}`)
+    await page.getByTestId('invite-show-options').click()
+    await expect(page.getByTestId(`offered-date-${D1}`)).toBeVisible()
+    // The filled date is shown, labelled, and not selectable.
+    await expect(page.getByTestId(`offered-date-${D3}`)).toContainText('Filled: Alex')
+    // Other open dates wait behind their own button.
+    await expect(page.getByTestId('other-dates')).toHaveCount(0)
+    await page.getByTestId('invite-show-other-dates').click()
+    await page.getByTestId(`other-date-${D4}`).click()
+
+    await expect(page.getByTestId('invite-selected-date')).toContainText('March 24, 2030')
+    await expect(page.getByTestId('invite-options')).toHaveCount(0)
+    await page.getByTestId('invite-confirm').click()
+    await expect(page.getByTestId('booking')).toBeVisible()
+    expect(posts).toEqual([{ action: 'accept', date: D4, token: TOKEN }])
+  })
+
+  test('the email\'s pick is no longer open: says so and shows the open dates', async ({ page }) => {
+    await mockAuth(page, [])
+    await page.route(`**/api/invite/${INVITE_ID}**`, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: invite(), actor: { trust: 'recognized' } }) })
+    )
+    await page.goto(`/invite/${INVITE_ID}?token=${TOKEN}&date=${D3}`)
+    await expect(page.getByTestId('slot-taken')).toContainText('Sorry, Sunday, March 17, 2030 is no longer available')
+    await expect(page.getByTestId(`offered-date-${D1}`)).toBeVisible()
+    await expect(page.getByTestId('invite-confirm')).toHaveCount(0)
+  })
+
+  test('SLOT_TAKEN on Confirm: says so and shows the dates still open', async ({ page }) => {
     await mockAuth(page, [])
     await page.route(`**/api/invite/${INVITE_ID}**`, async (route) => {
       if (route.request().method() === 'POST') {
@@ -115,19 +161,17 @@ test.describe('Speaker invitation page', () => {
 
     await page.goto(`/invite/${INVITE_ID}?token=${TOKEN}&date=${D2}`)
     await page.getByTestId('invite-confirm').click()
-    await expect(page.getByTestId('slot-taken')).toContainText('That date was just taken')
+    await expect(page.getByTestId('slot-taken')).toContainText('Sorry, Sunday, March 10, 2030 is no longer available')
     await expect(page.getByTestId(`offered-date-${D1}`)).toBeVisible()
     await expect(page.getByTestId(`offered-date-${D2}`)).toHaveCount(0)
-    await expect(page.getByTestId('invite-confirm')).toContainText('Choose a date')
   })
 
-  test('signed in as someone else: signs out, switches to the speaker, and says so', async ({ page }) => {
+  test('signed in as someone else: switches to the speaker and says who they are signed in as', async ({ page }) => {
     const authCalls: string[] = []
-    let gets = 0
     await mockAuth(page, authCalls)
     await page.route(`**/api/invite/${INVITE_ID}**`, async (route) => {
-      gets++
-      if (gets === 1) {
+      // Mismatch until this page has signed the other person out (dev mode may load twice).
+      if (!authCalls.includes('POST signout')) {
         return route.fulfill({
           status: 403,
           contentType: 'application/json',
@@ -138,9 +182,8 @@ test.describe('Speaker invitation page', () => {
     })
 
     await page.goto(`/invite/${INVITE_ID}?token=${TOKEN}`)
-    await expect(page.getByTestId('invite-switched-notice')).toHaveText(
-      "You were signed in as someone else, so we've switched to Sam's invitation."
-    )
+    await expect(page.getByTestId('invite-signed-in-as')).toHaveText('You’re signed in as Brother Placeholder.')
+    await expect(page.getByText('someone else')).toHaveCount(0)
     expect(authCalls).toContain('POST signout')
     expect(authCalls).toContain('POST callback/otp')
   })
@@ -208,6 +251,6 @@ test.describe('Speaker invitation page', () => {
     await page.goto(`/invite/swap/swap-test-0002?token=${TOKEN}`)
     await expect(page.getByTestId('swap-waiting')).toContainText('Waiting for Alex to reply')
     await expect(page.getByTestId('swap-accept')).toHaveCount(0)
-    await expect(page.getByTestId('invite-heading')).toHaveText('Swap request for Brother Placeholder')
+    await expect(page.getByTestId('invite-heading')).toHaveText('Hello Sam')
   })
 })
