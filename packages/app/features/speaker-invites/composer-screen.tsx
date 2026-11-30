@@ -314,6 +314,7 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
           programId={program?.programId}
           who={program?.who}
           {...(isOwner && ecclesia ? { ecclesia } : {})}
+          {...(ecclesia ? { defaultHomeEcclesia: ecclesia } : {})}
         />
       </Section>
 
