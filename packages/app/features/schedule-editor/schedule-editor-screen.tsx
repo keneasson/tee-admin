@@ -52,12 +52,8 @@ export function ScheduleEditorScreen({
   if (loadError) {
     return (
       <ErrorState
-        title={loadError.status === 403 ? 'You can’t edit this schedule' : 'This schedule isn’t available'}
-        message={
-          loadError.status === 403
-            ? 'Only the Recording Brother or a Rep of this ecclesia can edit its schedules.'
-            : loadError.message
-        }
+        title={loadError.status === 403 ? 'Permission denied' : loadError.status === 404 ? 'Not found' : 'This schedule isn’t available'}
+        message={loadError.status === 403 || loadError.status === 404 ? '' : loadError.message}
       />
     )
   }

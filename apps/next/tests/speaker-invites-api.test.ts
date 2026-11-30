@@ -68,6 +68,7 @@ const people: Record<string, any> = {
   'owner@example.test': { personId: 'p-owner', ecclesia: Y, role: 'owner' },
   'speaker@example.test': { personId: 'p-speaker', ecclesia: Y, role: 'member' },
   'partner@example.test': { personId: 'p-partner', ecclesia: Y, role: 'member' },
+  'guest-x@example.test': { personId: 'p-guestx', ecclesia: X, role: 'guest' },
 }
 
 beforeEach(() => {
@@ -145,10 +146,31 @@ describe('POST /api/speaker-invites — server-side ecclesia check (criterion 1)
     expect(h.service.sendTestInvitation).not.toHaveBeenCalled()
   })
 
-  it('an unauthenticated caller gets the assurance refusal', async () => {
+  // Denials never name who WOULD be allowed (owner, 2026-11-29).
+  it('a signed-out caller gets 404 Not found, not a sign-in prompt', async () => {
     const { NextResponse } = await import('next/server')
     h.requireAssurance.mockResolvedValue({ ok: false, response: NextResponse.json({}, { status: 401 }) })
-    expect((await post(body)).status).toBe(401)
+    expect((await post(body)).status).toBe(404)
+  })
+
+  it('a signed-in guest gets 404, and an account with no directory record too', async () => {
+    signIn('guest-x@example.test')
+    expect((await post(body)).status).toBe(404)
+    h.requireAssurance.mockResolvedValue({
+      ok: true,
+      ctx: { trust: 'authenticated', email: 'nobody@example.test', authTime: Date.now(), session: { user: {} } },
+    })
+    expect((await post(body)).status).toBe(404)
+    expect(h.service.createInvite).not.toHaveBeenCalled()
+  })
+
+  it('a member without access gets a plain "Permission denied." that names no role', async () => {
+    signIn('rb-y@example.test')
+    const res = await post(body)
+    expect(res.status).toBe(403)
+    const json = await res.json()
+    expect(json.error).toBe('Permission denied.')
+    expect(JSON.stringify(json)).not.toMatch(/Recording Brother|Rep\b/)
   })
 })
 

@@ -44,6 +44,8 @@ vi.mock('@/utils/auth-trust', async () => {
 })
 vi.mock('@/utils/auth', () => ({ auth: vi.fn() }))
 vi.mock('@/utils/session-person', () => ({ personForSessionEmail: h.personForSessionEmail }))
+// Office designations are covered by office-designations.test.ts; here the stored marks decide.
+vi.mock('@/utils/office-designations', () => ({ withOfficeDesignations: async (p: unknown) => p }))
 vi.mock('@my/app/provider/dynamodb/repositories/schedule-registry-repository', () => ({
   scheduleRegistryRepository: h.repo,
   ScheduleRegistryRepository: class {},
@@ -82,6 +84,7 @@ const people: Record<string, any> = {
   'rb-y@example.org': { personId: 'p-rby', ecclesia: Y, isRecordingBrother: true, role: 'member' },
   'admin-x@example.org': { personId: 'p-adminx', ecclesia: X, role: 'admin' },
   'member-x@example.org': { personId: 'p-memx', ecclesia: X, role: 'member' },
+  'guest-x@example.org': { personId: 'p-guestx', ecclesia: X, role: 'guest' },
   'owner@example.org': { personId: 'p-owner', ecclesia: Y, role: 'owner' },
   'rb-home@example.org': { personId: 'p-rbh', ecclesia: HOME, isRecordingBrother: true, role: 'member' },
 }
@@ -138,6 +141,20 @@ describe('gate: canManageEcclesiaSchedules on every route (ECSCHED-13)', () => {
       signIn(who)
       expect((await listRoute(req('GET', '/api/ecclesia-schedules'))).status).toBe(403)
     }
+  })
+
+  // Denials never name who WOULD be allowed (owner, 2026-11-29).
+  it('a member is told only "Permission denied."; a guest or signed-out caller gets 404', async () => {
+    signIn('member-x@example.org')
+    const denied = await listRoute(req('GET', '/api/ecclesia-schedules'))
+    expect(denied.status).toBe(403)
+    expect((await denied.json()).error).toBe('Permission denied.')
+    signIn('guest-x@example.org')
+    expect((await listRoute(req('GET', '/api/ecclesia-schedules'))).status).toBe(404)
+    const { NextResponse } = await import('next/server')
+    h.requireAssurance.mockResolvedValue({ ok: false, response: NextResponse.json({}, { status: 401 }) })
+    expect((await listRoute(req('GET', '/api/ecclesia-schedules'))).status).toBe(404)
+    expect(h.repo.listEntries).not.toHaveBeenCalled()
   })
 
   it('ECSCHED-14: a Rep of their own ecclesia may list; the response carries the share address', async () => {
