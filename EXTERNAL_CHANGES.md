@@ -11,6 +11,14 @@ Changes in this file flag code modifications that require **matching manual upda
 
 ## Pending
 
+### Vercel — staging sends email, but only to an allowed list
+- **Date**: 2026-11-30
+- **Branch**: `fix/staging-email-allowlist`
+- **Code change**: on a preview build (`VERCEL_ENV=preview`), the send guard (`apps/next/utils/email/send-guard.ts`) sends only to addresses in `PREVIEW_EMAIL_ALLOWLIST` (comma-separated; a `+tag` of a listed address counts). No list means a preview sends nothing. Production and local development are unaffected. `.invalid` and `example.com` stay undeliverable everywhere.
+- **External action** (tee-admin project, **Preview, branch `staging` only**, never all of Preview):
+  1. `PREVIEW_EMAIL_ALLOWLIST` = the owner's own address. Set before this merges (harmless on its own).
+  2. `PREVIEW_EMAILS_ENABLED=true`. Set only **after** this code is on staging, then redeploy staging. Setting it first would let a staging build without the allowed list email the scrambled directory.
+
 ### Feature flag — schedule editor (owner step, #110)
 - **Date**: 2026-11-29
 - **Branch**: `feat/schedule-editor`
