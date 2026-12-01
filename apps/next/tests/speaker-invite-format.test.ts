@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { slotWhen, usualMeeting } from '@my/app/features/speaker-invites/format'
+import { otherDatesWindowFor, slotWhen, usualMeeting } from '@my/app/features/speaker-invites/format'
 
 // 2026-11-15, -22, -29 are Sundays; 2026-11-14 is a Saturday; 2026-11-18 a Wednesday.
 const sunday = (date: string, time = '11:00') => ({ date, time })
@@ -37,5 +37,23 @@ describe('slotWhen', () => {
 
   it('keeps only the time on a regular day at an unusual time', () => {
     expect(slotWhen(sunday('2026-11-29', '10:00'), usual)).toBe('Nov 29, 2026 · 10:00 a.m.')
+  })
+})
+
+describe('otherDatesWindowFor (owner, 2026-12-01)', () => {
+  it('runs from the month of the first open date through two months after the last offered date', () => {
+    expect(otherDatesWindowFor('2026-12-13', ['2026-12-13', '2027-01-10', '2027-04-04'], '2026-12-01')).toEqual({
+      from: '2026-12-01',
+      to: '2027-06-30',
+    })
+  })
+  it('with nothing offered yet, runs two months past the first open date', () => {
+    expect(otherDatesWindowFor('2027-02-14', [], '2026-12-01')).toEqual({ from: '2027-02-01', to: '2027-04-30' })
+  })
+  it('crosses the year end and lands on the real last day of the month', () => {
+    expect(otherDatesWindowFor('2026-12-06', ['2026-12-27'], '2026-12-01').to).toBe('2027-02-28')
+  })
+  it('never runs past two years from today', () => {
+    expect(otherDatesWindowFor('2028-10-01', ['2028-11-05'], '2026-12-01').to).toBe('2028-12-01')
   })
 })
