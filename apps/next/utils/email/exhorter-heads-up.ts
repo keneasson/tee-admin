@@ -30,6 +30,7 @@ import { exhorterHeadsUpRepository } from '@my/app/provider/dynamodb/repositorie
 import { sendRecipientRepository } from '@my/app/provider/dynamodb/repositories/send-recipient-repository'
 import { generateEmailPreferencesUrl } from './ecclesia-token'
 import { addressFullName } from '@my/app/utils/preferred-name'
+import { siteUrl } from '@my/app/config/tenants'
 
 /**
  * Exhorter heads-up service (#124, slice A).
@@ -357,7 +358,7 @@ export async function resolveAndSendExhorterHeadsUp(
     emailPreferencesUrl = await generateEmailPreferencesUrl(recipient)
   } catch (err) {
     console.error('[exhorter-headsup] failed to mint preferences URL, using fallback:', err)
-    emailPreferencesUrl = `${process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'}/email-preferences`
+    emailPreferencesUrl = `${siteUrl()}/email-preferences`
   }
 
   // The name he goes by (#334): preferred first/last when set, else legal.

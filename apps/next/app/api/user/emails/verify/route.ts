@@ -6,6 +6,7 @@ import { userRepository } from '@my/app/provider/dynamodb/repositories/user-repo
 import { sendEmail } from '../../../../../utils/email/sesClient'
 import { requireFreshAuth } from '../../../../../utils/require-fresh-auth'
 import { personForSessionEmail } from '@/utils/session-person'
+import { siteUrl } from '@my/app/config/tenants'
 
 /**
  * Resolve the acting person from the session login email (primary via GSI1, then
@@ -80,7 +81,7 @@ export async function POST(request: NextRequest) {
     const token = await tokenRepository.createEmailVerification(person.personId, emailRecord.email)
 
     // Build verification URL
-    const baseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+    const baseUrl = siteUrl()
     const verificationUrl = `${baseUrl}/api/user/emails/verify?token=${token.tokenValue}`
 
     // Send verification email
@@ -219,7 +220,7 @@ export async function GET(request: NextRequest) {
 }
 
 function redirectWithMessage(status: 'success' | 'error', message: string) {
-  const baseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  const baseUrl = siteUrl()
   const redirectUrl = `${baseUrl}/profile?verification=${status}&message=${encodeURIComponent(message)}`
   return NextResponse.redirect(redirectUrl)
 }

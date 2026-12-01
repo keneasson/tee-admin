@@ -1,11 +1,12 @@
 import { sendEmail } from './sesClient'
+import { siteUrl } from '@my/app/config/tenants'
 
 export async function sendVerificationEmail(
   email: string,
   token: string,
   userName: string
 ): Promise<void> {
-  const verificationUrl = `${process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'}/auth/verify-email?token=${token}`
+  const verificationUrl = `${siteUrl()}/auth/verify-email?token=${token}`
 
   const subject = 'Verify your TEE Admin account'
 
@@ -82,7 +83,7 @@ export async function sendPasswordResetEmail(
   userName: string
 ): Promise<void> {
   console.log('Sending password reset email to:', email, 'for user:', userName)
-  const resetUrl = `${process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'}/auth/reset-password?token=${token}`
+  const resetUrl = `${siteUrl()}/auth/reset-password?token=${token}`
 
   const subject = 'Reset your TEE Admin password'
 

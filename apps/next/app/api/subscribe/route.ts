@@ -4,7 +4,7 @@ import { verifyEcclesiaToken } from '@/utils/email/ecclesia-token'
 import { auth } from '@/utils/auth'
 import { personForSessionEmail } from '@/utils/session-person'
 import { maskEmail } from '@/utils/mask-email'
-import { getTenantFromHeaders, resolveTenantFromEnv } from '@my/app/config/tenants'
+import { getTenantFromHeaders, resolveTenantFromEnv, siteUrl } from '@my/app/config/tenants'
 import { personRepository } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { addressFirstName } from '@my/app/utils/preferred-name'
 import { mailingListRepository } from '@my/app/provider/dynamodb/repositories/mailing-list-repository'
@@ -19,7 +19,7 @@ import { isSameEcclesia } from '@my/app/utils/ecclesia-name'
 /** Serving-tenant brand, so the page reads as a clear entrypoint into tee-admin.com OR echadhub.org. */
 function tenantBrand(request: NextRequest) {
   const t = getTenantFromHeaders(request.headers) ?? resolveTenantFromEnv()
-  return { id: t.id, publicName: t.publicName, senderDomain: t.senderDomain }
+  return { id: t.id, publicName: t.publicName, senderDomain: t.senderDomain, siteUrl: siteUrl(t) }
 }
 
 async function firstNameForEmail(email: string): Promise<string | null> {

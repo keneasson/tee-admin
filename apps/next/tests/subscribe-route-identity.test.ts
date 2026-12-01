@@ -22,6 +22,7 @@ vi.mock('@/utils/email/contact', () => ({ getContact: vi.fn(async () => null), s
 vi.mock('@my/app/config/tenants', () => ({
   getTenantFromHeaders: () => null,
   resolveTenantFromEnv: () => ({ id: 'tee', publicName: 'Toronto East', senderDomain: 'tee-admin.com' }),
+  siteUrl: () => 'https://www.tee-admin.com',
 }))
 vi.mock('@my/app/provider/dynamodb/repositories/person-repository', () => ({
   personRepository: {

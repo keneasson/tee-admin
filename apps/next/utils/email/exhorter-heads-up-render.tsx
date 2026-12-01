@@ -3,7 +3,7 @@ import ExhorterHeadsUp, {
   type ExhorterHeadsUpAttendOption,
   type ExhorterHeadsUpLunch,
 } from 'email-builder/emails/ExhorterHeadsUp'
-import { resolveTenantFromEnv, type TenantConfig } from '@my/app/config/tenants'
+import { resolveTenantFromEnv, type TenantConfig, siteUrl } from '@my/app/config/tenants'
 import { emailIdentityFromProfile } from '@my/app/types/brand-profile'
 import { resolveBrandProfile } from './resolve-brand-profile'
 
@@ -46,7 +46,7 @@ export async function renderExhorterHeadsUp(
   const tenant = input.tenant ?? resolveTenantFromEnv()
   const emailIdentity = {
     ...emailIdentityFromProfile(await resolveBrandProfile({ tenant })),
-    homeUrl: `https://${tenant.senderDomain}`,
+    homeUrl: siteUrl(tenant),
     homeLabel: tenant.publicName,
   }
 

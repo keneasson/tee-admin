@@ -1,3 +1,4 @@
+import { siteUrl } from '@my/app/config/tenants'
 import { personRepository } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { speakerInviteRepository } from '@my/app/provider/dynamodb/repositories/speaker-invite-repository'
 import { sendRecipientRepository } from '@my/app/provider/dynamodb/repositories/send-recipient-repository'
@@ -23,7 +24,6 @@ import {
 } from './speaker-invite-render'
 import {
   appointmentPlace,
-  baseUrlFor,
   dateDisplay,
   googleCalendarUrlFor,
   icsSequence,
@@ -252,7 +252,7 @@ export interface InvitationOptions {
 
 export async function sendInvitationEmail(invite: SpeakerInviteRecord, options: InvitationOptions = {}): Promise<void> {
   const tenant = tenantForEcclesia(invite.ecclesia)
-  const base = baseUrlFor(tenant)
+  const base = siteUrl(tenant)
   const test = !!options.testTo
   const to = options.testTo ?? invite.inviteeEmail
   const [invitee, inviter, place, inviterPhone] = await Promise.all([
@@ -310,7 +310,7 @@ async function sendAppointmentEmail(
   options: ConfirmationOptions
 ): Promise<void> {
   const tenant = tenantForEcclesia(booking.ecclesia)
-  const base = baseUrlFor(tenant)
+  const base = siteUrl(tenant)
   const [speaker, inviter, place, slot] = await Promise.all([
     person(booking.personId),
     invite ? person(invite.inviterPersonId) : Promise.resolve(null),
@@ -412,7 +412,7 @@ function instantDisplay(iso: string, tz: string): string {
 
 export async function sendSwapRequestEmail(swap: SpeakerSwapRecord): Promise<void> {
   const tenant = tenantForEcclesia(swap.ecclesia)
-  const base = baseUrlFor(tenant)
+  const base = siteUrl(tenant)
   const [target, requester, place] = await Promise.all([
     person(swap.target.personId),
     person(swap.requester.personId),
@@ -460,7 +460,7 @@ export async function sendSwapRequestEmail(swap: SpeakerSwapRecord): Promise<voi
 /** Tells the requester their swap request was declined or expired (§7.5). Nothing changed. */
 export async function sendSwapOutcomeEmail(swap: SpeakerSwapRecord, outcome: SwapOutcome): Promise<void> {
   const tenant = tenantForEcclesia(swap.ecclesia)
-  const base = baseUrlFor(tenant)
+  const base = siteUrl(tenant)
   const [requester, place] = await Promise.all([person(swap.requester.personId), appointmentPlace(swap.ecclesia)])
   const to = await speakerEmailFor(swap.requester.personId, swap.requester.inviteId, requester)
   if (!to) throw new Error(`swap requester ${swap.requester.personId} has no email`)
@@ -503,7 +503,7 @@ export async function sendInviterNotice(
   options: InviterNoticeOptions = {}
 ): Promise<void> {
   const tenant = tenantForEcclesia(invite.ecclesia)
-  const base = baseUrlFor(tenant)
+  const base = siteUrl(tenant)
   const [inviter, speaker, place] = await Promise.all([
     person(invite.inviterPersonId),
     person(invite.inviteePersonId),

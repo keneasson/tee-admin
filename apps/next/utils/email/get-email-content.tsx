@@ -43,6 +43,7 @@ import { meetingRepository } from '@my/app/provider/dynamodb/repositories/meetin
 import MeetingEmail from 'email-builder/emails/MeetingEmail'
 import { meetingRecordToEmailProps } from './meeting-email-helpers'
 import { getNewsletterNativePosts } from './get-newsletter-posts'
+import { siteUrl } from '@my/app/config/tenants'
 
 // Event display duration rules live in event-display-rules.ts (shared with the
 // web newsletter and the public Events listing so all surfaces stay in sync).
@@ -179,7 +180,7 @@ export const getEmailContent = async (
   const emailIdentity = {
     ...emailIdentityFromProfile(await resolveBrandProfile({ tenant })),
     // Header link back to the sending site (tee-admin.com / echadhub.org).
-    homeUrl: `https://${tenant.senderDomain}`,
+    homeUrl: siteUrl(tenant),
     homeLabel: tenant.publicName,
   }
   // Inject the resolved (tenant-scoped) brand identity as a PROP, not via the
@@ -350,7 +351,7 @@ export const getEmailContent = async (
       }
 
       // Build event URL
-      const baseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+      const baseUrl = siteUrl()
       const eventUrl = `${baseUrl}/events/${event.id}`
 
       if (event.type === 'funeral') {
@@ -623,7 +624,7 @@ export const getEmailContent = async (
       }
 
       // Build event URL
-      const interEcclesiaBaseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+      const interEcclesiaBaseUrl = siteUrl()
       const interEcclesiaEventUrl = `${interEcclesiaBaseUrl}/events/${interEcclesiaEvent.id}`
 
       // Get ecclesia name for the "from" field

@@ -1,4 +1,5 @@
 import { render } from '@react-email/render'
+import { siteUrl } from '@my/app/config/tenants'
 import { createElement } from 'react'
 import PostAnnouncement from 'email-builder/emails/PostAnnouncement'
 import { postRepository } from '@my/app/provider/dynamodb/repositories/post-repository'
@@ -62,7 +63,7 @@ export async function getPostAnnouncementContent(
   const profile = await resolveBrandProfile({ ownerEcclesiaName: post.tenant, tenant })
   const identity = {
     ...emailIdentityFromProfile(profile),
-    homeUrl: `https://${tenant.senderDomain}`,
+    homeUrl: siteUrl(tenant),
     homeLabel: tenant.publicName,
   }
 

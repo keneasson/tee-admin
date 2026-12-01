@@ -31,6 +31,7 @@ vi.mock('@/utils/email/ecclesia-token', () => ({ verifyEcclesiaToken: vi.fn(asyn
 vi.mock('@my/app/config/tenants', () => ({
   getTenantFromHeaders: () => null,
   resolveTenantFromEnv: () => ({ id: 'tee', publicName: 'Toronto East', senderDomain: 'tee-admin.com' }),
+  siteUrl: () => 'https://www.tee-admin.com',
 }))
 vi.mock('@my/app/provider/dynamodb/repositories/person-repository', () => ({
   personRepository: {

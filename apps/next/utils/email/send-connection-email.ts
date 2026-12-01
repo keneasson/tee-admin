@@ -1,4 +1,5 @@
 import { sendEmail } from './sesClient'
+import { siteUrl } from '@my/app/config/tenants'
 
 interface SendConnectionEmailParams {
   recipientEmail: string
@@ -13,7 +14,7 @@ export async function sendConnectionRequestEmail({
   requesterEmail,
   connectionToken,
 }: SendConnectionEmailParams): Promise<void> {
-  const baseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  const baseUrl = siteUrl()
   const acceptUrl = `${baseUrl}/auth/connection-callback?token=${connectionToken}&action=accept`
   const declineUrl = `${baseUrl}/auth/connection-callback?token=${connectionToken}&action=decline`
 
