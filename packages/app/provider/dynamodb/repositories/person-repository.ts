@@ -503,7 +503,12 @@ export class PersonRepository extends BaseRepository<PersonRecord> {
    */
   async setSpeakerFacts(
     personId: string,
-    facts: { gender?: 'male' | 'female' | null; baptized?: boolean | null; baptismDate?: string | null },
+    facts: {
+      gender?: 'male' | 'female' | null
+      baptized?: boolean | null
+      baptismDate?: string | null
+      honorific?: 'Mr' | 'Miss' | 'Mrs' | null
+    },
     byPersonId: string
   ): Promise<void> {
     const now = new Date().toISOString()
@@ -511,7 +516,7 @@ export class PersonRepository extends BaseRepository<PersonRecord> {
     const removes: string[] = []
     const values: Record<string, unknown> = {}
     const names: Record<string, string> = {}
-    const field = (key: 'gender' | 'baptized' | 'baptismDate', value: unknown) => {
+    const field = (key: 'gender' | 'baptized' | 'baptismDate' | 'honorific', value: unknown) => {
       names[`#${key}`] = key
       if (value === null) removes.push(`#${key}`)
       else {
@@ -525,7 +530,8 @@ export class PersonRepository extends BaseRepository<PersonRecord> {
     }
     if (facts.baptized !== undefined) field('baptized', facts.baptized)
     if (facts.baptismDate !== undefined) field('baptismDate', facts.baptismDate)
-    if (facts.baptized !== undefined || facts.baptismDate !== undefined) {
+    if (facts.honorific !== undefined) field('honorific', facts.honorific)
+    if (facts.baptized !== undefined || facts.baptismDate !== undefined || facts.honorific !== undefined) {
       sets.push('baptizedSetByPersonId = :by', 'baptizedSetAt = :now')
     }
     if (sets.length === 0) return

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   confirmBrotherChanges,
+  describeSpeakerFacts,
   isConfirmedBrother,
   isInvitableSpeaker,
   parseSpeakerFactsEdit,
@@ -114,15 +115,45 @@ describe('ecclesia autocomplete matching', () => {
   })
 })
 
+describe('describeSpeakerFacts', () => {
+  const base = { gender: null, baptized: null, baptismDate: null, honorific: null } as const
+  it('says what is recorded, briefly', () => {
+    expect(describeSpeakerFacts({ ...base, gender: 'male', baptized: true, baptismDate: '2001-05-06' })).toBe('Brother · Baptized (2001-05-06)')
+    expect(describeSpeakerFacts({ ...base, gender: 'female', baptized: true })).toBe('Sister · Baptized')
+    expect(describeSpeakerFacts({ ...base, gender: 'female', baptized: false, honorific: 'Mrs' })).toBe('Mrs · Not baptized')
+    expect(describeSpeakerFacts({ ...base, baptized: false })).toBe('Not baptized')
+    expect(describeSpeakerFacts(base)).toBe('Baptism not recorded')
+  })
+})
+
 describe('parseSpeakerFactsEdit (profile / admin person form)', () => {
   it('reads Brother / Sister / Not set, Yes / No / Not set and an optional date', () => {
     expect(parseSpeakerFactsEdit({ gender: 'male', baptized: true, baptismDate: '2001-06-03' })).toEqual({
-      ok: true, facts: { gender: 'male', baptized: true, baptismDate: '2001-06-03' },
+      ok: true, facts: { gender: 'male', baptized: true, baptismDate: '2001-06-03', honorific: null },
     })
     expect(parseSpeakerFactsEdit({ gender: null, baptized: null, baptismDate: '' })).toEqual({
       ok: true, facts: { gender: null, baptized: null, baptismDate: null },
     })
     expect(parseSpeakerFactsEdit({ firstName: 'x' })).toEqual({ ok: true, facts: {} })
+  })
+  it('reads Mr / Miss / Mrs for the unbaptized and sets the gender from it', () => {
+    expect(parseSpeakerFactsEdit({ baptized: false, honorific: 'Mrs', baptismDate: '2001-06-03' })).toEqual({
+      ok: true, facts: { baptized: false, honorific: 'Mrs', gender: 'female', baptismDate: null },
+    })
+    expect(parseSpeakerFactsEdit({ baptized: false, honorific: 'Mr', gender: 'male' })).toEqual({
+      ok: true, facts: { baptized: false, honorific: 'Mr', gender: 'male', baptismDate: null },
+    })
+    expect(parseSpeakerFactsEdit({ honorific: null })).toEqual({ ok: true, facts: { honorific: null } })
+  })
+  it('refuses a title for the baptized, an unknown title, or one that contradicts the gender', () => {
+    expect(parseSpeakerFactsEdit({ baptized: true, honorific: 'Mr' }).ok).toBe(false)
+    expect(parseSpeakerFactsEdit({ honorific: 'Dr' }).ok).toBe(false)
+    expect(parseSpeakerFactsEdit({ baptized: false, honorific: 'Miss', gender: 'male' }).ok).toBe(false)
+  })
+  it('Baptized Yes clears any title', () => {
+    expect(parseSpeakerFactsEdit({ baptized: true, gender: 'female' })).toEqual({
+      ok: true, facts: { baptized: true, gender: 'female', honorific: null },
+    })
   })
   it('refuses anything else', () => {
     expect(parseSpeakerFactsEdit({ gender: 'm' }).ok).toBe(false)

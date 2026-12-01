@@ -46,6 +46,7 @@ interface MemberProfile {
   gender?: 'male' | 'female' | null
   baptized?: boolean | null
   baptismDate?: string | null
+  honorific?: 'Mr' | 'Miss' | 'Mrs' | null
   availableContactMethods?: ContactRequestType[]
   role?: string
   managedRegions?: string[]
@@ -1164,6 +1165,7 @@ export default function MemberProfilePage() {
                           gender: profile.gender ?? null,
                           baptized: profile.baptized ?? null,
                           baptismDate: profile.baptismDate ?? null,
+                          honorific: profile.honorific ?? null,
                         }}
                         onSave={saveSpeakerFacts}
                         testID="person-speaker-facts"

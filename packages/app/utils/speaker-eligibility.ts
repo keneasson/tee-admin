@@ -74,10 +74,18 @@ export function isGender(v: unknown): v is Gender {
   return v === 'male' || v === 'female'
 }
 
+export type Honorific = 'Mr' | 'Miss' | 'Mrs'
+
+export function isHonorific(v: unknown): v is Honorific {
+  return v === 'Mr' || v === 'Miss' || v === 'Mrs'
+}
+
 export interface SpeakerFactsEdit {
   gender?: Gender | null
   baptized?: boolean | null
   baptismDate?: string | null
+  /** Mr / Miss / Mrs: only for someone recorded as not baptized. */
+  honorific?: Honorific | null
 }
 
 /**
@@ -104,8 +112,36 @@ export function parseSpeakerFactsEdit(
       return { ok: false, error: 'The baptism date must be YYYY-MM-DD.' }
     } else facts.baptismDate = d
   }
+  if ('honorific' in body) {
+    if (body.honorific !== null && !isHonorific(body.honorific)) return { ok: false, error: 'Title must be Mr, Miss or Mrs.' }
+    facts.honorific = body.honorific as Honorific | null
+  }
+  if (facts.honorific) {
+    if (facts.baptized === true) return { ok: false, error: 'Mr, Miss and Mrs are for people who are not baptized.' }
+    const implied: Gender = facts.honorific === 'Mr' ? 'male' : 'female'
+    if (facts.gender != null && facts.gender !== implied) return { ok: false, error: `${facts.honorific} does not match the recorded gender.` }
+    facts.gender = implied
+  }
+  // Keep the facts consistent: baptized clears the honorific; not baptized clears the date.
+  if (facts.baptized === true && facts.honorific === undefined) facts.honorific = null
+  if (facts.baptized === false) facts.baptismDate = null
   return { ok: true, facts }
 }
 
 export const hasSpeakerFacts = (f: SpeakerFactsEdit) =>
-  f.gender !== undefined || f.baptized !== undefined || f.baptismDate !== undefined
+  f.gender !== undefined || f.baptized !== undefined || f.baptismDate !== undefined || f.honorific !== undefined
+
+/** The read-only line on the profile card. Short; nothing recorded says so. */
+export function describeSpeakerFacts(f: {
+  gender?: Gender | null
+  baptized?: boolean | null
+  baptismDate?: string | null
+  honorific?: Honorific | null
+}): string {
+  if (f.baptized === true) {
+    const title = f.gender === 'male' ? 'Brother' : f.gender === 'female' ? 'Sister' : null
+    return `${title ? `${title} · ` : ''}Baptized${f.baptismDate ? ` (${f.baptismDate})` : ''}`
+  }
+  if (f.baptized === false) return `${f.honorific ? `${f.honorific} · ` : ''}Not baptized`
+  return 'Baptism not recorded'
+}

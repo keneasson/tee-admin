@@ -48,6 +48,7 @@ export async function GET() {
         gender: person.gender ?? null,
         baptized: person.baptized ?? null,
         baptismDate: person.baptismDate ?? null,
+        honorific: person.honorific ?? null,
       }
     })
   } catch (error) {
@@ -162,6 +163,7 @@ export async function PATCH(request: NextRequest) {
       gender: updated.gender ?? null,
       baptized: updated.baptized ?? null,
       baptismDate: updated.baptismDate ?? null,
+      honorific: updated.honorific ?? null,
     })
   } catch (error) {
     console.error('Update user profile error:', error)

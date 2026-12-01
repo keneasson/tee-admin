@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import { YStack, XStack, Text, Card, Input, Button } from '@my/ui'
 import { Choice } from '../speaker-invites/choice'
+import { describeSpeakerFacts, type Honorific } from '../../utils/speaker-eligibility'
 import { Pencil, Check, X } from '@tamagui/lucide-icons'
 
 /**
- * Brother / Sister and Baptized (docs/SPEAKER_INVITATIONS.md §9b): recorded
- * facts, edited by the person themselves (profile) or on the admin person
- * form. "Not set" clears a fact. Never inferred from anything else; the
+ * Baptized first (docs/SPEAKER_INVITATIONS.md §9b): being a Brother or Sister
+ * MEANS being baptized. Baptized Yes asks Brother / Sister; No asks Mr / Miss /
+ * Mrs. Recorded facts, edited by the person themselves (profile) or on the
+ * admin person form. Nothing recorded = nothing selected. Never inferred; the
  * server records who set it and when.
  */
 export interface SpeakerFacts {
   gender: 'male' | 'female' | null
   baptized: boolean | null
   baptismDate: string | null
+  honorific?: Honorific | null
 }
 
 export interface SpeakerFactsCardProps {
@@ -22,18 +25,7 @@ export interface SpeakerFactsCardProps {
   testID?: string
 }
 
-const GENDER_LABEL = { male: 'Brother', female: 'Sister' } as const
-
-export function describeSpeakerFacts(f: SpeakerFacts): string {
-  const g = f.gender ? GENDER_LABEL[f.gender] : 'Brother/Sister not set'
-  const b =
-    f.baptized === true
-      ? `Baptized${f.baptismDate ? ` (${f.baptismDate})` : ''}`
-      : f.baptized === false
-        ? 'Not baptized'
-        : 'Baptism not set'
-  return `${g} · ${b}`
-}
+export { describeSpeakerFacts }
 
 export function SpeakerFactsCard({ facts, onSave, testID = 'speaker-facts' }: SpeakerFactsCardProps) {
   const [editing, setEditing] = useState(false)
@@ -50,9 +42,13 @@ export function SpeakerFactsCard({ facts, onSave, testID = 'speaker-facts' }: Sp
   const save = async () => {
     setSaving(true)
     setError('')
+    const baptized = draft.baptized
+    const honorific = baptized === false ? draft.honorific ?? null : null
     const message = await onSave({
-      ...draft,
-      baptismDate: draft.baptized === true && draft.baptismDate ? draft.baptismDate : null,
+      baptized,
+      baptismDate: baptized === true && draft.baptismDate ? draft.baptismDate : null,
+      honorific,
+      gender: honorific ? (honorific === 'Mr' ? 'male' : 'female') : draft.gender,
     })
     setSaving(false)
     if (message) setError(message)
@@ -76,25 +72,19 @@ export function SpeakerFactsCard({ facts, onSave, testID = 'speaker-facts' }: Sp
     <Card padding="$3" backgroundColor="$backgroundHover" testID={`${testID}-edit`}>
       <YStack gap="$3">
         <Choice
-          label="Brother / Sister"
-          value={draft.gender ?? 'unset'}
-          options={[
-            { value: 'male', label: 'Brother' },
-            { value: 'female', label: 'Sister' },
-            { value: 'unset', label: 'Not set' },
-          ]}
-          onChange={(v) => setDraft({ ...draft, gender: v === 'unset' ? null : (v as 'male' | 'female') })}
-          testID={`${testID}-gender`}
-        />
-        <Choice
           label="Baptized"
-          value={draft.baptized === true ? 'yes' : draft.baptized === false ? 'no' : 'unset'}
+          value={draft.baptized === true ? 'yes' : draft.baptized === false ? 'no' : ''}
           options={[
             { value: 'yes', label: 'Yes' },
             { value: 'no', label: 'No' },
-            { value: 'unset', label: 'Not set' },
           ]}
-          onChange={(v) => setDraft({ ...draft, baptized: v === 'yes' ? true : v === 'no' ? false : null })}
+          onChange={(v) =>
+            setDraft(
+              v === 'yes'
+                ? { ...draft, baptized: true, honorific: null, gender: draft.honorific ? null : draft.gender }
+                : { ...draft, baptized: false, baptismDate: null, gender: draft.honorific ? draft.gender : null }
+            )
+          }
           testID={`${testID}-baptized`}
         />
         {draft.baptized === true ? (
@@ -110,6 +100,34 @@ export function SpeakerFactsCard({ facts, onSave, testID = 'speaker-facts' }: Sp
               aria-label="Baptism date"
             />
           </YStack>
+        ) : null}
+        {draft.baptized === true ? (
+          <Choice
+            label="Brother / Sister"
+            value={draft.gender ?? ''}
+            options={[
+              { value: 'male', label: 'Brother' },
+              { value: 'female', label: 'Sister' },
+            ]}
+            onChange={(v) => setDraft({ ...draft, gender: v as 'male' | 'female', honorific: null })}
+            testID={`${testID}-gender`}
+          />
+        ) : null}
+        {draft.baptized === false ? (
+          <Choice
+            label="Title"
+            value={draft.honorific ?? ''}
+            options={[
+              { value: 'Mr', label: 'Mr' },
+              { value: 'Miss', label: 'Miss' },
+              { value: 'Mrs', label: 'Mrs' },
+            ]}
+            onChange={(v) => {
+              const h = v as Honorific
+              setDraft({ ...draft, honorific: h, gender: h === 'Mr' ? 'male' : 'female' })
+            }}
+            testID={`${testID}-honorific`}
+          />
         ) : null}
         {error ? (
           <Text fontSize="$2" color="$red10">

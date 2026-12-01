@@ -140,7 +140,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   const [lastName, setLastName] = useState('')
   const [editingName, setEditingName] = useState(false)
   // Brother / Sister + baptism (§9b), recorded facts; null = not set.
-  const [speakerFacts, setSpeakerFacts] = useState<SpeakerFacts>({ gender: null, baptized: null, baptismDate: null })
+  const [speakerFacts, setSpeakerFacts] = useState<SpeakerFacts>({ gender: null, baptized: null, baptismDate: null, honorific: null })
   const [firstNameInput, setFirstNameInput] = useState('')
   const [lastNameInput, setLastNameInput] = useState('')
   const [savingName, setSavingName] = useState(false)
@@ -229,6 +229,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
           gender: data.user?.gender ?? null,
           baptized: data.user?.baptized ?? null,
           baptismDate: data.user?.baptismDate ?? null,
+          honorific: data.user?.honorific ?? null,
         })
       }
     } catch (error) {
@@ -592,7 +593,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) return data.error || `Save failed (${res.status})`
-      setSpeakerFacts({ gender: data.gender ?? null, baptized: data.baptized ?? null, baptismDate: data.baptismDate ?? null })
+      setSpeakerFacts({ gender: data.gender ?? null, baptized: data.baptized ?? null, baptismDate: data.baptismDate ?? null, honorific: data.honorific ?? null })
       return null
     } catch {
       return 'Network error — please try again'

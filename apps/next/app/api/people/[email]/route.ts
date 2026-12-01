@@ -50,6 +50,7 @@ interface MemberProfile {
   gender?: 'male' | 'female' | null
   baptized?: boolean | null
   baptismDate?: string | null
+  honorific?: 'Mr' | 'Miss' | 'Mrs' | null
   availableContactMethods?: ContactRequestType[]
   role?: string
   managedRegions?: string[]
@@ -121,8 +122,13 @@ interface MemberProfile {
  * Looks up by any email via GSI1, returns full profile with privacy filtering.
  */
 /** The recorded facts (§9b) an editor sees on this form; null = not set. */
-function speakerFactsOf(p: { gender?: 'male' | 'female' | null; baptized?: boolean | null; baptismDate?: string | null }) {
-  return { gender: p.gender ?? null, baptized: p.baptized ?? null, baptismDate: p.baptismDate ?? null }
+function speakerFactsOf(p: {
+  gender?: 'male' | 'female' | null
+  baptized?: boolean | null
+  baptismDate?: string | null
+  honorific?: 'Mr' | 'Miss' | 'Mrs' | null
+}) {
+  return { gender: p.gender ?? null, baptized: p.baptized ?? null, baptismDate: p.baptismDate ?? null, honorific: p.honorific ?? null }
 }
 
 export async function GET(
@@ -618,6 +624,7 @@ export async function PATCH(
         gender: updated.gender ?? null,
         baptized: updated.baptized ?? null,
         baptismDate: updated.baptismDate ?? null,
+        honorific: updated.honorific ?? null,
       },
     })
   } catch (error) {
