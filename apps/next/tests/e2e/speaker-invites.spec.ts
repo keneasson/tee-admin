@@ -107,28 +107,41 @@ test.describe('Speaker invitation page', () => {
     await expect(page.getByTestId('google-calendar-link')).toBeVisible()
   })
 
-  test('"Show me the other options" lists the dates; picking one returns to the confirmation', async ({ page }) => {
+  test('"Show me the other options" lists the dates; other dates sit in a month accordion; a pick returns to the confirmation', async ({ page }) => {
     const posts: unknown[] = []
+    const others = [slot(D4), slot('2030-04-07'), slot('2030-04-14'), slot('2030-04-20', 'OPEN', { time: '10:00' })]
     await mockAuth(page, [])
     await page.route(`**/api/invite/${INVITE_ID}**`, async (route) => {
       if (route.request().method() === 'POST') {
         posts.push(route.request().postDataJSON())
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: accepted(D4) }) })
       }
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: invite({ otherDates: [slot(D4)] }), actor: { trust: 'recognized' } }) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invite: invite({ otherDates: others }), actor: { trust: 'recognized' } }) })
     })
 
     await page.goto(`/invite/${INVITE_ID}?token=${TOKEN}&date=${D2}`)
     await page.getByTestId('invite-show-options').click()
-    await expect(page.getByTestId(`offered-date-${D1}`)).toBeVisible()
+    // The usual day and time are said once, not on every row.
+    await expect(page.getByTestId('offered-usual')).toHaveText('Sundays · 11:00 a.m.')
+    await expect(page.getByTestId(`offered-date-${D1}`)).toContainText('March 3, 2030')
+    await expect(page.getByTestId(`offered-date-${D1}`)).not.toContainText('Sunday')
     // The filled date is shown, labelled, and not selectable.
     await expect(page.getByTestId(`offered-date-${D3}`)).toContainText('Filled: Alex')
-    // Other open dates wait behind their own button.
-    await expect(page.getByTestId('other-dates')).toHaveCount(0)
-    await page.getByTestId('invite-show-other-dates').click()
+
+    // Other open dates: one collapsed row per month; the same usual day isn't said twice.
+    await expect(page.getByTestId('other-usual')).toHaveCount(0)
+    await expect(page.getByTestId('other-month-toggle-2030-03')).toHaveText('March 2030 · 1 open')
+    await expect(page.getByTestId('other-month-toggle-2030-04')).toHaveText('April 2030 · 3 open')
+    await expect(page.getByTestId(`other-date-${D4}`)).toHaveCount(0)
+    await page.getByTestId('other-month-toggle-2030-04').click()
+    await expect(page.getByTestId('other-date-2030-04-07')).toHaveText('7')
+    await expect(page.getByTestId('other-date-2030-04-14')).toHaveText('14')
+    // A day off the usual weekday or time says so.
+    await expect(page.getByTestId('other-date-2030-04-20')).toHaveText('Sat 20 · 10:00 a.m.')
+    await page.getByTestId('other-month-toggle-2030-03').click()
     await page.getByTestId(`other-date-${D4}`).click()
 
-    await expect(page.getByTestId('invite-selected-date')).toContainText('March 24, 2030')
+    await expect(page.getByTestId('invite-selected-date')).toContainText('Sunday, March 24, 2030')
     await expect(page.getByTestId('invite-options')).toHaveCount(0)
     await page.getByTestId('invite-confirm').click()
     await expect(page.getByTestId('booking')).toBeVisible()

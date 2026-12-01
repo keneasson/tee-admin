@@ -4,12 +4,12 @@ import type { Slot } from './types'
 import { titledName, type SpeakerTitle } from '../../utils/speaker-eligibility'
 
 /** "Sunday, November 15, 2026" for a YYYY-MM-DD (no timezone drift). */
-export function formatDate(date: string, opts: { short?: boolean } = {}): string {
+export function formatDate(date: string, opts: { short?: boolean; weekday?: boolean } = {}): string {
   const d = new Date(`${date}T12:00:00Z`)
   if (Number.isNaN(d.getTime())) return date
   return d.toLocaleDateString('en-CA', {
     timeZone: 'UTC',
-    weekday: opts.short ? 'short' : 'long',
+    ...(opts.weekday === false ? {} : { weekday: opts.short ? ('short' as const) : ('long' as const) }),
     month: opts.short ? 'short' : 'long',
     day: 'numeric',
     year: 'numeric',
@@ -153,3 +153,30 @@ export function isISODate(value: string): boolean {
 
 /** A denial never names who WOULD be allowed (owner, 2026-11-29). */
 export const NOT_AN_INVITER = 'Permission denied.'
+
+export interface MonthGroup<S> {
+  /** "2027-02" */
+  key: string
+  /** "February 2027" */
+  label: string
+  slots: S[]
+}
+
+/** Slots grouped by calendar month, in date order: the invitee's month accordion. */
+export function groupByMonth<S extends Pick<Slot, 'date'>>(slots: S[]): MonthGroup<S>[] {
+  const groups = new Map<string, S[]>()
+  for (const s of [...slots].sort((a, b) => a.date.localeCompare(b.date))) {
+    const key = s.date.slice(0, 7)
+    groups.set(key, [...(groups.get(key) ?? []), s])
+  }
+  return [...groups].map(([key, list]) => ({
+    key,
+    label: new Date(`${key}-15T12:00:00Z`).toLocaleDateString('en-CA', { timeZone: 'UTC', month: 'long', year: 'numeric' }),
+    slots: list,
+  }))
+}
+
+/** The day of the month, "14", for a YYYY-MM-DD. */
+export function dayOfMonth(date: string): string {
+  return String(Number(date.slice(8, 10)))
+}
