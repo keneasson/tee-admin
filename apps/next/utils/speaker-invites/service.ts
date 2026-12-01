@@ -38,7 +38,7 @@ import {
 } from '@my/app/provider/dynamodb/invite-program-types'
 import { createVisitorPerson } from '@my/app/provider/dynamodb/repositories/visitor-person'
 import { DEFAULT_TIMEZONE } from '@my/app/utils/timezone'
-import { twoYearsFrom } from '@my/app/features/speaker-invites/format'
+import { otherDatesWindowFor, twoYearsFrom } from '@my/app/features/speaker-invites/format'
 import {
   sendCancellationEmail,
   sendConfirmationEmail,
@@ -254,18 +254,35 @@ async function afterCommitEmail(
 // Invite status + which dates an invite may take
 // ---------------------------------------------------------------------------
 
+/**
+ * The other-dates window, worked out on every read (owner, 2026-12-01), so a
+ * change to the rule reaches invitations already sent. The stored
+ * `otherDatesWindow` only records THAT the sender offered other dates; its
+ * from/to are not read. Window: this month through two months after the last
+ * offered date (never past two years from today); months with no open date
+ * show nothing, so the invitee's list starts at the first open month.
+ */
+export function liveOtherDatesWindow(
+  invite: Pick<SpeakerInviteRecord, 'otherDatesWindow' | 'offeredDates'>
+): { from: string; to: string } | null {
+  if (!invite.otherDatesWindow) return null
+  const today = todayISO()
+  const w = otherDatesWindowFor(today, invite.offeredDates.map((d) => d.date), today)
+  return w.to >= today ? w : null
+}
+
 /** Status as the reader should see it. GET never writes, so `expired` is derived. */
 export function effectiveStatus(invite: SpeakerInviteRecord): SpeakerInviteStatus {
   if (invite.status !== 'sent') return invite.status
   const today = todayISO()
   const anyOffered = invite.offeredDates.some((d) => d.date >= today)
-  const windowOpen = !!invite.otherDatesWindow && invite.otherDatesWindow.to >= today
+  const windowOpen = liveOtherDatesWindow(invite) !== null
   return anyOffered || windowOpen ? 'sent' : 'expired'
 }
 
 function isDateAllowed(invite: SpeakerInviteRecord, date: string): boolean {
   if (invite.offeredDates.some((d) => d.date === date)) return true
-  const w = invite.otherDatesWindow
+  const w = liveOtherDatesWindow(invite)
   return !!w && date >= w.from && date <= w.to
 }
 
@@ -273,7 +290,8 @@ function isDateAllowed(invite: SpeakerInviteRecord, date: string): boolean {
 function inviteRange(invite: SpeakerInviteRecord): { from: string; to: string } | null {
   const today = todayISO()
   const dates = invite.offeredDates.map((d) => d.date)
-  if (invite.otherDatesWindow) dates.push(invite.otherDatesWindow.from, invite.otherDatesWindow.to)
+  const w = liveOtherDatesWindow(invite)
+  if (w) dates.push(w.from, w.to)
   const sorted = [...dates].sort()
   const to = sorted[sorted.length - 1]
   if (!to || to < today) return null
@@ -297,7 +315,7 @@ export async function inviteSlots(invite: SpeakerInviteRecord): Promise<{ offere
   const { slots } = await loadSlotDetails(invite.ecclesia, invite.type, range.from, range.to, slot)
   const offeredSet = new Set(invite.offeredDates.map((d) => d.date))
   const offered = slots.filter((s) => offeredSet.has(s.date)).map(toPublicSlot)
-  const w = invite.otherDatesWindow
+  const w = liveOtherDatesWindow(invite)
   const other = w
     ? slots.filter((s) => !offeredSet.has(s.date) && s.date >= w.from && s.date <= w.to).map(toPublicSlot)
     : []

@@ -17,7 +17,7 @@ import {
 import { Check, Plus, Trash2 } from '@tamagui/lucide-icons'
 import { callApi } from './api'
 import { builtInPrograms, type InviteProgram } from '@my/app/provider/dynamodb/invite-program-types'
-import { NOT_AN_INVITER, addDaysISO, twoYearsFrom, formatDate, isISODate, slotLabel, slotWhen, todayISO, usualMeeting, type UsualMeeting } from './format'
+import { NOT_AN_INVITER, addDaysISO, formatDate, formatMonth, isISODate, otherDatesWindowFor, slotLabel, slotWhen, todayISO, usualMeeting, type UsualMeeting } from './format'
 import { Notice } from './identity-parts'
 import { EcclesiaAutocomplete } from './ecclesia-autocomplete'
 import { InviteePicker, type InviteeChoice } from './invitee-picker'
@@ -101,12 +101,6 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
   const [lectureRows, setLectureRows] = useState<LectureRow[]>([{ date: '', time: '' }])
 
   const [offerOthers, setOfferOthers] = useState(false)
-  // "Other open dates" (owner, 2026-11-30): from the first Sunday with an open
-  // slot, up to two years from today. The first-open date fills in once the
-  // slots load, unless the sender has already typed their own window.
-  const [windowFrom, setWindowFrom] = useState(todayISO())
-  const [windowTo, setWindowTo] = useState(twoYearsFrom(todayISO()))
-  const windowTouched = useRef(false)
   const [note, setNote] = useState('')
 
   const [notOpen, setNotOpen] = useState<Record<string, string>>({})
@@ -140,8 +134,6 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
         }
       }
       setSlots(res.data.slots)
-      const firstOpenDate = res.data.slots.find((s) => s.state === 'OPEN')?.date
-      if (firstOpenDate && !windowTouched.current) setWindowFrom(firstOpenDate)
       // Keep only selections that are still open.
       const open = new Set(res.data.slots.filter((s) => s.state === 'OPEN').map((s) => s.date))
       if (startDate && !dateTicked.current && open.has(startDate)) {
@@ -198,12 +190,11 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
         : 'Each date needs a date (YYYY-MM-DD) and a time (HH:mm).'
     )
   }
-  if (!isLecture && offerOthers && (!isISODate(windowFrom) || !isISODate(windowTo) || windowFrom > windowTo)) {
-    problems.push('The other-dates window needs a valid start and end.')
-  }
-  if (!isLecture && offerOthers && isISODate(windowTo) && windowTo > twoYearsFrom(todayISO())) {
-    problems.push(`Other open dates can run at most two years from today (until ${formatDate(twoYearsFrom(todayISO()), { short: true })}).`)
-  }
+  // "Other open dates" (owner, 2026-12-01): whole months, from the month of the
+  // first open date through two months after the last date offered. Derived, not typed.
+  const firstOpenDate = slots?.find((s) => s.state === 'OPEN')?.date ?? null
+  const otherWindow = firstOpenDate ? otherDatesWindowFor(firstOpenDate, selected) : null
+  if (!isLecture && offerOthers && !otherWindow) problems.push('There are no open dates to offer.')
 
   const send = async (mode: 'test' | 'live') => {
     if (problems.length > 0 || !invitee) return
@@ -217,7 +208,7 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
         type,
         invitee,
         dates,
-        ...(!isLecture && offerOthers ? { otherDatesWindow: { from: windowFrom, to: windowTo } } : {}),
+        ...(!isLecture && offerOthers && otherWindow ? { otherDatesWindow: otherWindow } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
         send: mode === 'test' ? 'test' : true,
       },
@@ -374,31 +365,10 @@ export function SpeakerInviteComposer({ ownEcclesia, isOwner, onSent, onManagePr
               Let them pick other open dates
             </Text>
           </XStack>
-          {offerOthers ? (
-            <XStack gap="$2" alignItems="center" flexWrap="wrap">
-              <Text>Between</Text>
-              <Input
-                width={140}
-                value={windowFrom}
-                onChangeText={(v) => {
-                  windowTouched.current = true
-                  setWindowFrom(v)
-                }}
-                placeholder="YYYY-MM-DD"
-                testID="window-from"
-              />
-              <Text>and</Text>
-              <Input
-                width={140}
-                value={windowTo}
-                onChangeText={(v) => {
-                  windowTouched.current = true
-                  setWindowTo(v)
-                }}
-                placeholder="YYYY-MM-DD"
-                testID="window-to"
-              />
-            </XStack>
+          {offerOthers && otherWindow ? (
+            <Text color="$colorSecondary" testID="other-dates-window">
+              {`Open dates from ${formatMonth(otherWindow.from)} through ${formatMonth(otherWindow.to)}`}
+            </Text>
           ) : null}
         </Section>
       )}

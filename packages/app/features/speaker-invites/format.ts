@@ -147,6 +147,32 @@ export function twoYearsFrom(date: string): string {
   return d.toISOString().slice(0, 10)
 }
 
+/**
+ * The "Other open dates" window (owner, 2026-12-01): whole months, from the
+ * month of the first open date through the month two months AFTER the last date
+ * offered; never past two years from today.
+ */
+export function otherDatesWindowFor(
+  firstOpen: string,
+  offered: string[],
+  today: string = todayISO()
+): { from: string; to: string } {
+  // The last OFFERED date sets the end (the first open date only when nothing is
+  // offered yet), so on the server, where `firstOpen` is today, the end never drifts.
+  const sorted = [...offered].sort()
+  const last = sorted[sorted.length - 1] ?? firstOpen
+  const [y, m] = last.slice(0, 7).split('-').map(Number)
+  // Day 0 of month (m + 3) is the last day of month (m + 2).
+  const end = new Date(Date.UTC(y, m - 1 + 3, 0)).toISOString().slice(0, 10)
+  const cap = twoYearsFrom(today)
+  return { from: `${firstOpen.slice(0, 7)}-01`, to: end > cap ? cap : end }
+}
+
+/** "February 2027" for a YYYY-MM-DD. */
+export function formatMonth(date: string): string {
+  return new Date(`${date.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString('en-CA', { timeZone: 'UTC', month: 'long', year: 'numeric' })
+}
+
 export function isISODate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
 }
