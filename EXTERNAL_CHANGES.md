@@ -11,6 +11,14 @@ Changes in this file flag code modifications that require **matching manual upda
 
 ## Pending
 
+### Vercel — builds only for main and staging; deployments pruned to one rollback
+- **Date**: 2026-12-01
+- **Branch**: `chore/prune-vercel-deployments`
+- **Code change**: `scripts/prune-vercel-deployments.mjs` + `.github/workflows/vercel-deployment-prune.yml` now keep, per project, only the live production build, what the project's domains serve, ONE older production build to go back to, the newest staging build, and anything still building. It runs after every successful Vercel deployment and daily. Uses the existing `VERCEL_TOKEN` / `VERCEL_TEAM_ID` repo secrets.
+- **External action (DONE 2026-12-01)**: both projects (tee-admin, echadhub) → Settings → Git → Ignored Build Step set to:
+  `if [ "$VERCEL_GIT_COMMIT_REF" = "main" ] || [ "$VERCEL_GIT_COMMIT_REF" = "staging" ]; then npx turbo-ignore next-app; else echo "… builds only main and staging"; exit 0; fi`
+  (was `npx turbo-ignore next-app`). Pull-request branches no longer get Vercel previews; test on staging. The owner also turned on the Deployment Retention Policy.
+
 ### Vercel — staging's own address for email links
 - **Date**: 2026-11-30
 - **Branch**: `fix/email-links-one-site-url`
