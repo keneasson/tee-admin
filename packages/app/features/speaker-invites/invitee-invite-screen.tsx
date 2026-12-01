@@ -1,9 +1,20 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { YStack, XStack, Text, Heading, Card, Paragraph, Button, TextArea, Anchor, Separator, Spinner } from '@my/ui'
-import { CalendarPlus, Download } from '@tamagui/lucide-icons'
+import { CalendarPlus, ChevronDown, ChevronRight, Download } from '@tamagui/lucide-icons'
 import { callApi, withToken } from './api'
 import { inviteWording } from '@my/app/provider/dynamodb/invite-program-types'
-import { brotherName, formatDate, formatTime, formatWhen, slotLabel } from './format'
+import {
+  brotherName,
+  dayOfMonth,
+  formatDate,
+  formatTime,
+  formatWhen,
+  groupByMonth,
+  slotLabel,
+  usualMeeting,
+  weekdayOf,
+  type UsualMeeting,
+} from './format'
 import {
   DateChoice,
   InviteIdentityHeader,
@@ -179,10 +190,8 @@ function AcceptView({ invite, token, preselectDate, onInvite, handleRefusal }: B
   const [selected, setSelected] = useState<string | null>(preselectOpen ? preselectDate : null)
   const [unavailable, setUnavailable] = useState<string | null>(preselectDate && !preselectOpen ? preselectDate : null)
   const [picking, setPicking] = useState(!preselectOpen)
-  // The email's "View more dates" link lands on #other-dates: open them straight away.
-  const [showOthers, setShowOthers] = useState(
-    () => typeof window !== 'undefined' && window.location?.hash === '#other-dates'
-  )
+  // The email's "View more dates" link lands on #other-dates: open the first month straight away.
+  const fromMoreDatesLink = typeof window !== 'undefined' && window.location?.hash === '#other-dates'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -211,7 +220,6 @@ function AcceptView({ invite, token, preselectDate, onInvite, handleRefusal }: B
     setSelected(date)
     setUnavailable(null)
     setPicking(false)
-    setShowOthers(false)
   }
 
   const selectedSlot = all.find((s) => s.date === selected)
@@ -267,32 +275,23 @@ function AcceptView({ invite, token, preselectDate, onInvite, handleRefusal }: B
         testPrefix="offered"
       />
 
-      {others && others.length > 0 ? (
-        showOthers || (offeredOpen === 0 && othersOpen > 0) ? (
-          <YStack id="other-dates" nativeID="other-dates" gap="$2" testID="other-dates">
-            <Separator />
-            <SlotChoiceList
-              heading="Other open dates"
-              slots={others.filter((s) => s.state === 'OPEN')}
-              selected={selected}
-              onSelect={pick}
-              testPrefix="other"
-              emptyText="No other dates are open in this period."
-            />
-          </YStack>
-        ) : othersOpen > 0 ? (
-          <XStack>
-            <Button variant="outlined" onPress={() => setShowOthers(true)} testID="invite-show-other-dates">
-              {`Show ${othersOpen} more open ${othersOpen === 1 ? 'date' : 'dates'}`}
-            </Button>
-          </XStack>
-        ) : null
+      {others && othersOpen > 0 ? (
+        <YStack id="other-dates" nativeID="other-dates" gap="$2" testID="other-dates">
+          <Separator />
+          <OtherDatesByMonth
+            slots={others.filter((s) => s.state === 'OPEN')}
+            selected={selected}
+            onSelect={pick}
+            openFirst={fromMoreDatesLink || offeredOpen === 0}
+            usualAbove={offered.length > 1 ? usualMeeting(offered).label : ''}
+          />
+        </YStack>
       ) : null}
 
       {selectedSlot ? (
         <XStack>
           <Button variant="outlined" onPress={() => setPicking(false)} testID="invite-keep-selected">
-            {`Keep ${formatDate(selectedSlot.date)}`}
+            {`Keep ${formatDate(selectedSlot.date, { weekday: false })}`}
           </Button>
         </XStack>
       ) : null}
@@ -315,23 +314,120 @@ function SlotChoiceList({
   testPrefix: string
   emptyText?: string
 }) {
+  // The usual day and time are said once under the heading ("Sundays · 11:00 a.m."),
+  // not on every row (owner, 2026-12-01); a row shows them only where it differs.
+  const usual: UsualMeeting | null = slots.length > 1 ? usualMeeting(slots) : null
   return (
     <YStack gap="$2">
       <Heading size="$5">{heading}</Heading>
+      {usual?.label ? (
+        <Text color="$colorSecondary" testID={`${testPrefix}-usual`}>
+          {usual.label}
+        </Text>
+      ) : null}
       {slots.length === 0 ? <Text color="$colorSecondary">{emptyText ?? 'No dates to show.'}</Text> : null}
       {slots.map((s) => {
         const can = s.state === 'OPEN'
-        const time = formatTime(s.time)
+        const time = !usual || s.time !== usual.time ? formatTime(s.time) : ''
         return (
           <DateChoice
             key={s.date}
-            label={formatDate(s.date)}
+            label={formatDate(s.date, { weekday: !usual || weekdayOf(s.date) !== usual.weekday })}
             detail={can ? time || undefined : `${slotLabel(s)}${time ? ` · ${time}` : ''}`}
             selected={selected === s.date}
             disabled={!can}
             onPress={() => onSelect(s.date)}
             testID={`${testPrefix}-date-${s.date}`}
           />
+        )
+      })}
+    </YStack>
+  )
+}
+
+/**
+ * "Other open dates" as a month accordion (owner, 2026-12-01): a tight list of
+ * "February 2027 · 3 open" rows; opening one shows just the days, [14] [21] [28].
+ * The usual day and time are said once; a day that differs carries its own.
+ */
+function OtherDatesByMonth({
+  slots,
+  selected,
+  onSelect,
+  openFirst,
+  usualAbove,
+}: {
+  slots: Slot[]
+  selected: string | null
+  onSelect: (date: string) => void
+  /** Open the first month on arrival (the email's "View more dates" link, or nothing offered is open). */
+  openFirst: boolean
+  /** The offered list's "Sundays · 11:00 a.m.": not said twice. */
+  usualAbove: string
+}) {
+  const months = useMemo(() => groupByMonth(slots), [slots])
+  const usual = useMemo(() => usualMeeting(slots), [slots])
+  const [open, setOpen] = useState<Set<string>>(() => {
+    const keys = new Set<string>()
+    if (selected && slots.some((s) => s.date === selected)) keys.add(selected.slice(0, 7))
+    if (openFirst && months[0]) keys.add(months[0].key)
+    return keys
+  })
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
+  return (
+    <YStack gap="$2">
+      <Heading size="$5">Other open dates</Heading>
+      {usual.label && usual.label !== usualAbove ? (
+        <Text color="$colorSecondary" testID="other-usual">
+          {usual.label}
+        </Text>
+      ) : null}
+      {months.map((m) => {
+        const expanded = open.has(m.key)
+        return (
+          <YStack key={m.key} gap="$2" testID={`other-month-${m.key}`}>
+            <Button
+              variant="outlined"
+              justifyContent="space-between"
+              onPress={() => toggle(m.key)}
+              aria-expanded={expanded}
+              iconAfter={expanded ? ChevronDown : ChevronRight}
+              testID={`other-month-toggle-${m.key}`}
+            >
+              {`${m.label} · ${m.slots.length} open`}
+            </Button>
+            {expanded ? (
+              <XStack gap="$2" flexWrap="wrap" paddingLeft="$2" paddingBottom="$2">
+                {m.slots.map((s) => {
+                  const otherDay = usual.weekday !== null && weekdayOf(s.date) !== usual.weekday
+                  const otherTime = s.time !== usual.time ? formatTime(s.time) : ''
+                  const day = otherDay ? `${formatDate(s.date, { short: true }).split(',')[0]} ${dayOfMonth(s.date)}` : dayOfMonth(s.date)
+                  const isSelected = selected === s.date
+                  return (
+                    <Button
+                      key={s.date}
+                      size="$4"
+                      minWidth={56}
+                      variant={isSelected ? 'action' : 'outlined'}
+                      onPress={() => onSelect(s.date)}
+                      aria-pressed={isSelected}
+                      aria-label={slotWhenLong(s)}
+                      testID={`other-date-${s.date}`}
+                    >
+                      {otherTime ? `${day} · ${otherTime}` : day}
+                    </Button>
+                  )
+                })}
+              </XStack>
+            ) : null}
+          </YStack>
         )
       })}
     </YStack>
