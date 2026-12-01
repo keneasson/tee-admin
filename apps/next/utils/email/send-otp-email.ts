@@ -1,4 +1,5 @@
 import { sendEmail } from './sesClient'
+import { siteUrl } from '@my/app/config/tenants'
 
 export interface OtpEmailOptions {
   /**
@@ -27,8 +28,7 @@ export async function sendOtpEmail(
 ): Promise<void> {
   const baseUrl = (
     opts.baseUrl ||
-    process.env.NEXT_PUBLIC_AUTH_URL ||
-    'https://tee-admin.com'
+    siteUrl()
   ).replace(/\/$/, '')
   const brandName = opts.brandName || 'TEE Admin'
   const orgName = opts.orgName || 'Toronto East Christadelphian Ecclesia'

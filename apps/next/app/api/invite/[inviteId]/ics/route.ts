@@ -3,7 +3,8 @@ import { personRepository } from '@my/app/provider/dynamodb/repositories/person-
 import { DEFAULT_TIMEZONE } from '@my/app/utils/timezone'
 import { refuseActor, resolveInviteActor } from '@/utils/speaker-invites/actor'
 import { getInvite } from '@/utils/speaker-invites/service'
-import { appointmentPlace, appointmentWhenOf, baseUrlFor, icsFor, tenantForEcclesia } from '@/utils/speaker-invites/appointment'
+import { appointmentPlace, appointmentWhenOf, icsFor, tenantForEcclesia } from '@/utils/speaker-invites/appointment'
+import { siteUrl } from '@my/app/config/tenants'
 import { noStore, readInviteToken } from '@/utils/speaker-invites/http'
 
 /**
@@ -41,7 +42,7 @@ export async function GET(request: Request, { params }: Params) {
     appointmentPlace(invite.ecclesia),
     personRepository.getById(invite.inviterPersonId).catch(() => null),
   ])
-  const manageUrl = `${baseUrlFor(tenant)}/invite/${invite.inviteId}`
+  const manageUrl = `${siteUrl(tenant)}/invite/${invite.inviteId}`
   const body = icsFor(
     invite,
     appointmentWhenOf(invite, invite.acceptedDate, invite.acceptedTime ?? '', invite.acceptedTz ?? DEFAULT_TIMEZONE),

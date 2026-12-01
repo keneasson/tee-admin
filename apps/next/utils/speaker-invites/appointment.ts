@@ -32,10 +32,6 @@ export function tenantForEcclesia(ecclesia: string): TenantConfig {
   return HOME_ECCLESIA.isHomeEcclesia(ecclesia) ? getTenantById('tee') : getTenantById('echadhub')
 }
 
-/** Links in the email point at the brand's own domain (as the render's homeUrl does). */
-export function baseUrlFor(tenant: TenantConfig): string {
-  return `https://${tenant.senderDomain}`
-}
 
 export function icsUid(inviteId: string, tenant: TenantConfig): string {
   return `speaker-invite-${inviteId}@${tenant.senderDomain}`

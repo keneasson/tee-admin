@@ -119,6 +119,20 @@ SES v2 in `ca-central-1`. One sender per brand: `@tee-admin.com` for TEE,
 `[html, text, subject?]`; the core send is `emailSend` in
 `apps/next/utils/email/email-send.tsx`.
 
+### Brand and link addresses
+
+Two separate questions, each answered in one place:
+
+- **Which brand a message goes out under** (sender, name, footer): Toronto East's
+  mail is TEE-branded (`tee-admin.com`); every other ecclesia's is Echad Hub's
+  (`echadhub.org`), the platform all tenants publish from (ADR-0001). Brand
+  definitions live in `packages/app/config/tenants.ts`.
+- **Where its links point**: `siteUrl(tenant?)` in the same file, and nothing
+  else. In production a link goes to the brand's own site. Everywhere else
+  (staging, previews, local) it goes to that deployment's own address
+  (`NEXT_PUBLIC_AUTH_URL`), so a link never leaves the database it was made in.
+  Never build a link from `senderDomain`, a hard-coded domain, or a raw env var.
+
 ### Who receives a send: the mailing-list registry
 
 Every broadcast names a mailing list (`listId`, resolved in

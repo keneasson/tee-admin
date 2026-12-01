@@ -8,6 +8,7 @@ import EditRequestEmail from '../../../../email-builder/emails/EditRequest'
 import type { EditRequestField } from '@my/app/provider/dynamodb/types'
 import { personRepository } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { addressFirstName } from '@my/app/utils/preferred-name'
+import { siteUrl } from '@my/app/config/tenants'
 
 const validFields: EditRequestField[] = ['email', 'phone', 'address', 'name']
 
@@ -199,7 +200,7 @@ export async function POST(request: NextRequest) {
         )
         throw new SkipNotification()
       }
-      const baseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+      const baseUrl = siteUrl()
       const approveUrl = `${baseUrl}/api/edit-requests/approve?token=${editRequest.approvalToken}&action=approve`
       const rejectUrl = `${baseUrl}/api/edit-requests/approve?token=${editRequest.approvalToken}&action=reject`
       const viewAllUrl = `${baseUrl}/profile?tab=edit-requests`

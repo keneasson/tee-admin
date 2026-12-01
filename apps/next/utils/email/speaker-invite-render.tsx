@@ -21,7 +21,7 @@ import SpeakerInviterNotice, {
   type SpeakerInviterNoticeProps,
 } from 'email-builder/emails/SpeakerInviterNotice'
 import type { EmailIdentity } from '@my/app/types/brand-profile'
-import { resolveTenantFromEnv, type TenantConfig } from '@my/app/config/tenants'
+import { resolveTenantFromEnv, type TenantConfig, siteUrl } from '@my/app/config/tenants'
 import { emailIdentityFromProfile } from '@my/app/types/brand-profile'
 import { resolveBrandProfile } from './resolve-brand-profile'
 
@@ -63,7 +63,7 @@ async function identityFor(tenant?: TenantConfig): Promise<EmailIdentity> {
   const t = tenant ?? resolveTenantFromEnv()
   return {
     ...emailIdentityFromProfile(await resolveBrandProfile({ tenant: t })),
-    homeUrl: `https://${t.senderDomain}`,
+    homeUrl: siteUrl(t),
     homeLabel: t.publicName,
   }
 }

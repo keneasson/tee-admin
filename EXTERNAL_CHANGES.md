@@ -11,6 +11,12 @@ Changes in this file flag code modifications that require **matching manual upda
 
 ## Pending
 
+### Vercel — staging's own address for email links
+- **Date**: 2026-11-30
+- **Branch**: `fix/email-links-one-site-url`
+- **Code change**: every email link now comes from `siteUrl()` (`packages/app/config/tenants.ts`): production → the brand's site; staging, previews and local → the deployment's own `NEXT_PUBLIC_AUTH_URL`.
+- **External action**: tee-admin project, `NEXT_PUBLIC_AUTH_URL=https://staging.tee-admin.com` on **Preview, branch `staging` only** (production and the general Preview value stay `https://www.tee-admin.com`), then redeploy staging. It is a `NEXT_PUBLIC_` variable, so it needs a rebuild to apply.
+
 ### Vercel — staging sends email, but only to an allowed list
 - **Date**: 2026-11-30
 - **Branch**: `fix/staging-email-allowlist`

@@ -1,5 +1,5 @@
 import { sendEmail } from './sesClient'
-import { getTenantFromHeaders, resolveTenantFromEnv } from '@my/app/config/tenants'
+import { getTenantFromHeaders, resolveTenantFromEnv, siteUrl } from '@my/app/config/tenants'
 
 /**
  * Notify the OLD login address that the account's login email was just changed —
@@ -29,7 +29,7 @@ export async function notifyLoginEmailChanged(params: {
     const proto =
       headers.get('x-forwarded-proto') ||
       (host && host.startsWith('localhost') ? 'http' : 'https')
-    const baseUrl = host ? `${proto}://${host}` : (process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com')
+    const baseUrl = host ? `${proto}://${host}` : siteUrl()
     await sendEmail({
       to: oldEmail,
       subject: `Your email address on ${brandName} was just changed`,

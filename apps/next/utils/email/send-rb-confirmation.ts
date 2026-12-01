@@ -1,6 +1,7 @@
 import { sendEmail } from './sesClient'
 import { generateSecureToken } from '../tokens'
 import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
+import { siteUrl } from '@my/app/config/tenants'
 
 interface SendRBConfirmationParams {
   recipientEmail: string
@@ -76,7 +77,7 @@ export async function sendRBConfirmationEmail(
   })
 
   // Build confirmation and deny URLs
-  const baseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  const baseUrl = siteUrl()
   const confirmUrl = `${baseUrl}/api/rb/confirm?token=${token}`
   const denyUrl = `${baseUrl}/api/rb/confirm?token=${token}&action=deny`
 
@@ -243,7 +244,7 @@ export async function sendRBNominationReceivedEmail(
     },
   })
 
-  const baseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  const baseUrl = siteUrl()
   const denyUrl = `${baseUrl}/api/rb/confirm?token=${token}&action=deny`
 
   const subject = `Recording Brother Nomination — ${ecclesiaName}`
@@ -334,7 +335,7 @@ export async function sendRBRoleActivatedEmail(
 ): Promise<void> {
   const { recipientEmail, recipientName, ecclesiaName } = params
 
-  const baseUrl = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  const baseUrl = siteUrl()
   const directoryUrl = `${baseUrl}/directory/ecclesias`
 
   const subject = `You are now the Recording Brother — ${ecclesiaName}`

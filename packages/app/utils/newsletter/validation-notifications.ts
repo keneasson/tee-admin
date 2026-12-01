@@ -1,5 +1,6 @@
 import { NewsletterRules, ValidationError, AssemblyValidation } from '@my/app/types/newsletter-rules'
 import { NewsletterRulesValidator } from './rules-validator'
+import { siteUrl } from '../../config/tenants'
 
 /**
  * Newsletter Validation and Notification System
@@ -404,7 +405,7 @@ export class ValidationNotificationSystem {
 
   <hr>
   <p><small>This is an automated message from the Newsletter Assembly System. 
-  Please review the newsletter content at <a href="${process.env.BASE_URL}/admin/newsletter/curate">/admin/newsletter/curate</a></small></p>
+  Please review the newsletter content at <a href="${siteUrl()}/admin/newsletter/curate">/admin/newsletter/curate</a></small></p>
 </body>
 </html>
     `.trim()

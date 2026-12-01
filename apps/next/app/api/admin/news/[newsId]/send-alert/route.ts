@@ -12,7 +12,7 @@ import {
 } from '@my/app/services/news-service'
 import { isNewsActive, blastedAudiences } from '@my/app/types/news'
 import { getPreviewImageUrl } from '@my/app/types/events'
-import { getTenantFromHeaders, resolveTenantFromEnv } from '@my/app/config/tenants'
+import { getTenantFromHeaders, resolveTenantFromEnv, siteUrl } from '@my/app/config/tenants'
 import { resolveBrandProfile } from '@/utils/email/resolve-brand-profile'
 import { emailIdentityFromProfile } from '@my/app/types/brand-profile'
 import { canAuthorForEcclesia } from '@/utils/ecclesia-permissions'
@@ -89,10 +89,9 @@ export async function POST(
       )
     }
 
-    // Resolve the brand domain so the "click to read" link points at the
-    // correct surface (tee-admin.com vs echadhub.org). Falls back to the
-    // deployment's env-configured tenant when the host isn't recognized.
-    const detailsUrl = `https://www.${tenant.senderDomain}/news/${news.id}`
+    // siteUrl(): the brand's surface in production (tee-admin.com vs
+    // echadhub.org); this deployment's own address on staging and locally.
+    const detailsUrl = `${siteUrl(tenant)}/news/${news.id}`
 
     // Brand the footer from the news item's owning ecclesia (per-org branding).
     // Identity is passed as a prop rather than via EmailIdentityProvider: that
@@ -108,7 +107,7 @@ export async function POST(
       identity: {
         ...emailIdentityFromProfile(profile),
         // Header link back to the sending site (tee-admin.com / echadhub.org).
-        homeUrl: `https://${tenant.senderDomain}`,
+        homeUrl: siteUrl(tenant),
         homeLabel: tenant.publicName,
       },
       // "Please share with your ecclesia" framing is driven by the selected

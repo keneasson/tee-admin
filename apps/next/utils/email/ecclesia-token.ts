@@ -8,6 +8,7 @@ import {
   BatchWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { TABLE_NAMES } from '@my/app/provider/dynamodb/table-names'
+import { siteUrl } from '@my/app/config/tenants'
 
 // Token validity period (30 days)
 const TOKEN_VALIDITY_DAYS = 30
@@ -133,12 +134,12 @@ export async function deleteEcclesiaToken(token: string): Promise<void> {
  * Generate a token and return the full URL for ecclesia contact updates
  *
  * @param email - The email address to create token for
- * @param baseUrl - Optional base URL (defaults to NEXT_PUBLIC_AUTH_URL)
+ * @param baseUrl - Optional base URL (defaults to siteUrl(): this deployment)
  * @returns Full URL with token for contact updates
  */
 export async function generateEcclesiaUpdateUrl(email: string, baseUrl?: string): Promise<string> {
   const token = await generateEcclesiaToken(email)
-  const base = baseUrl || process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  const base = baseUrl || siteUrl()
   return `${base}/ecclesia-contact?token=${token}`
 }
 
@@ -151,12 +152,12 @@ export async function generateEcclesiaUpdateUrl(email: string, baseUrl?: string)
  * as {@link generateEcclesiaUpdateUrl}; only the destination path differs.
  *
  * @param email - The recipient address to mint a token for
- * @param baseUrl - Optional base URL (defaults to NEXT_PUBLIC_AUTH_URL)
+ * @param baseUrl - Optional base URL (defaults to siteUrl(): this deployment)
  * @returns Full URL with token for managing email subscriptions
  */
 export async function generateEmailPreferencesUrl(email: string, baseUrl?: string): Promise<string> {
   const token = await generateEcclesiaToken(email)
-  const base = baseUrl || process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  const base = baseUrl || siteUrl()
   return `${base}/email-preferences?token=${token}`
 }
 
@@ -214,7 +215,7 @@ export async function generateSigninTokens(emails: string[]): Promise<Map<string
  * unconditional auto-login) and preserves any existing session.
  */
 export function buildSigninUrl(token: string, redirectTo?: string): string {
-  const base = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  const base = siteUrl()
   const url = new URL('/auth/signin-token', base)
   url.searchParams.set('token', token)
   if (redirectTo) url.searchParams.set('redirect', redirectTo)

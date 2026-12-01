@@ -18,6 +18,8 @@ export interface TenantConfig {
    * content. `null` for the hub (echadhub.org), which has no single ecclesia.
    */
   homeEcclesiaName: string | null
+  /** The brand's public site in production (no trailing slash). Links use `siteUrl()`, never this directly. */
+  siteUrl: string
 }
 
 const TENANTS: Record<TenantId, TenantConfig> = {
@@ -27,6 +29,7 @@ const TENANTS: Record<TenantId, TenantConfig> = {
     senderDisplayName: 'Toronto East Ecclesia',
     publicName: 'Toronto East Christadelphians',
     homeEcclesiaName: 'Toronto East Ecclesia',
+    siteUrl: 'https://www.tee-admin.com',
   },
   echadhub: {
     id: 'echadhub',
@@ -34,6 +37,7 @@ const TENANTS: Record<TenantId, TenantConfig> = {
     senderDisplayName: 'Echad Hub',
     publicName: 'Echad Hub',
     homeEcclesiaName: null,
+    siteUrl: 'https://echadhub.org',
   },
 }
 
@@ -108,4 +112,31 @@ export function getTenantFromHeaders(
     return TENANTS[tenantId]
   }
   return getTenantByHost(get('host'))
+}
+
+type Env = Record<string, string | undefined>
+
+const trimSlash = (url: string) => url.trim().replace(/\/+$/, '')
+
+/**
+ * THE one answer to "what address do links point at?" — email links, calendar
+ * "manage" links, anything sent outside the page (owner, 2026-11-30; ADR-0001).
+ *
+ *  - Production: the brand's own site when a brand is given (Toronto East's mail
+ *    → www.tee-admin.com, every other ecclesia's → echadhub.org), else this
+ *    deployment's own site.
+ *  - Anywhere else (staging, previews, local): THIS deployment's own address,
+ *    whatever the brand. A link must never leave the database it was made in:
+ *    a staging invitation opened on production is "not found".
+ *
+ * "This deployment" is `NEXT_PUBLIC_AUTH_URL`, set per Vercel project and per
+ * staging branch. Edge-safe: no Node imports.
+ */
+export function siteUrl(tenant?: TenantConfig | null, env: Env = process.env): string {
+  const deployment = env.NEXT_PUBLIC_AUTH_URL ? trimSlash(env.NEXT_PUBLIC_AUTH_URL) : ''
+  if (env.VERCEL_ENV === 'production') {
+    if (tenant) return tenant.siteUrl
+    return deployment || resolveTenantFromEnv().siteUrl
+  }
+  return deployment || 'http://localhost:4000'
 }

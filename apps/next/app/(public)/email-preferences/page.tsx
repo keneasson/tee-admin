@@ -25,7 +25,7 @@ import { Check, Mail } from '@tamagui/lucide-icons'
 // R5: every list offered to the person, grouped by owner.
 type ListPref = { listId: string; name: string; description: string; subscribed: boolean }
 type ListGroup = { ownerType: string; ownerId: string; ownerName: string; lists: ListPref[] }
-type Tenant = { id: string; publicName: string; senderDomain: string }
+type Tenant = { id: string; publicName: string; senderDomain: string; siteUrl?: string }
 type Data = {
   email: string | null // full address — present only when authenticated
   emailMasked: string // always present; the "which identity" hint
@@ -207,7 +207,8 @@ export default function SubscribePage() {
   if (!isHydrated || loading) return <Loading />
 
   const brand = data?.tenant?.publicName ?? 'Email Preferences'
-  const homeUrl = data?.tenant?.senderDomain ? `https://www.${data.tenant.senderDomain}` : undefined
+  // From siteUrl() on the server: the brand's site in production, this deployment elsewhere.
+  const homeUrl = data?.tenant?.siteUrl
   // Eyebrow above the heading. With a token we show the tenant brand; without
   // one we don't know the tenant, so show a purposeful prompt instead of
   // repeating the "Email preferences" heading.

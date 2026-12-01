@@ -1,6 +1,6 @@
 import { sendEmail } from './sesClient'
 
-const BASE_URL = process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+import { siteUrl } from '@my/app/config/tenants'
 const SENDER_EMAILS = ['noreply@tee-admin.com', 'newsletter@tee-admin.com']
 
 /**
@@ -18,7 +18,7 @@ export async function sendEmailChangeNotification({
   personName: string
   changedByName: string
 }): Promise<void> {
-  const supportUrl = `${BASE_URL}/profile`
+  const supportUrl = `${siteUrl()}/profile`
   const subject = 'Your Email Address Has Been Updated - TEE Admin'
 
   const htmlBody = `
@@ -122,7 +122,7 @@ export async function sendAdminAddedEmailVerification({
   verificationToken: string
   addedByName: string
 }): Promise<void> {
-  const verificationUrl = `${BASE_URL}/api/user/emails/verify?token=${verificationToken}`
+  const verificationUrl = `${siteUrl()}/api/user/emails/verify?token=${verificationToken}`
   const subject = 'Verify Your New Email Address - TEE Admin'
 
   const htmlBody = `

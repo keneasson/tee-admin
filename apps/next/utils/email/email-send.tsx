@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2'
+import { siteUrl } from '@my/app/config/tenants'
 // import { getSesClient, SendEmailCommand } from './MockSesSendEmail'
 import { emailsEnabled, getSesClient } from './sesClient'
 import { shouldSkipRecipient } from './send-guard'
@@ -465,7 +466,7 @@ async function chunkSend({
       // page (the reader can self-identify); login / ecclesia tokens strip to
       // nothing. Only our KNOWN tokens — never a blanket {{...}} sweep, which
       // could eat legitimate braces a user pasted into a custom email.
-      const prefsFallback = `${process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'}/email-preferences`
+      const prefsFallback = `${siteUrl()}/email-preferences`
       const stripKnownTokens = (s: string) =>
         s
           .replace(/\{\{emailPreferencesUrl\}\}/g, prefsFallback)

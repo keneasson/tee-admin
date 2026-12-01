@@ -1,4 +1,4 @@
-import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 
 /**
  * The speaker-invite email seam: who it sends to, from which sender, with
@@ -99,7 +99,19 @@ function invite(overrides: Record<string, any> = {}): any {
 const sent = () => h.sendEmail.mock.calls.map((c) => c[0])
 const lastRender = (kind: string) => [...h.rendered].reverse().find((r) => r.kind === kind)!.props
 
+// Links follow siteUrl(): these tests describe PRODUCTION (each brand's own site);
+// the staging case is its own test below.
+const ENV_BEFORE = { VERCEL_ENV: process.env.VERCEL_ENV, NEXT_PUBLIC_AUTH_URL: process.env.NEXT_PUBLIC_AUTH_URL }
+afterEach(() => {
+  process.env.VERCEL_ENV = ENV_BEFORE.VERCEL_ENV
+  process.env.NEXT_PUBLIC_AUTH_URL = ENV_BEFORE.NEXT_PUBLIC_AUTH_URL
+  if (ENV_BEFORE.VERCEL_ENV === undefined) delete process.env.VERCEL_ENV
+  if (ENV_BEFORE.NEXT_PUBLIC_AUTH_URL === undefined) delete process.env.NEXT_PUBLIC_AUTH_URL
+})
+
 beforeEach(() => {
+  process.env.VERCEL_ENV = 'production'
+  process.env.NEXT_PUBLIC_AUTH_URL = 'https://www.tee-admin.com'
   vi.clearAllMocks()
   h.rendered.length = 0
   h.people.clear()
@@ -156,16 +168,27 @@ describe('invitation', () => {
     expect(sent()[0].from).toBe('"Echad Hub" <communications@echadhub.org>')
     expect(lastRender('invitation').dateOptions[0].url).toMatch(/^https:\/\/echadhub\.org\/invite\//)
   })
+  it('on staging, every link stays on staging, whatever the brand (the invite only exists there)', async () => {
+    process.env.VERCEL_ENV = 'preview'
+    process.env.NEXT_PUBLIC_AUTH_URL = 'https://staging.example.test/'
+    await sendInvitationEmail(invite({ ecclesia: 'Other Ecclesia' }))
+    // The brand is unchanged: another ecclesia's mail is Echad Hub's.
+    expect(sent()[0].from).toBe('"Echad Hub" <communications@echadhub.org>')
+    const props = lastRender('invitation')
+    expect(props.dateOptions[0].url).toMatch(/^https:\/\/staging\.example\.test\/invite\/inv-1\?/)
+    expect(props.otherDatesUrl).toMatch(/^https:\/\/staging\.example\.test\/invite\/inv-1\?.*#other-dates$/)
+  })
+
 
   it('date buttons open the page with that date selected; other dates go to #other-dates', async () => {
     await sendInvitationEmail(invite())
     const props = lastRender('invitation')
     expect(h.generateEcclesiaToken).toHaveBeenCalledWith('alex@example.test')
     expect(props.dateOptions).toEqual([
-      { label: 'Sunday, November 15, 2026 at 11:00am', url: 'https://tee-admin.com/invite/inv-1?token=tok-alex%40example.test&date=2026-11-15' },
-      { label: 'Sunday, November 22, 2026 at 11:00am', url: 'https://tee-admin.com/invite/inv-1?token=tok-alex%40example.test&date=2026-11-22' },
+      { label: 'Sunday, November 15, 2026 at 11:00am', url: 'https://www.tee-admin.com/invite/inv-1?token=tok-alex%40example.test&date=2026-11-15' },
+      { label: 'Sunday, November 22, 2026 at 11:00am', url: 'https://www.tee-admin.com/invite/inv-1?token=tok-alex%40example.test&date=2026-11-22' },
     ])
-    expect(props.otherDatesUrl).toBe('https://tee-admin.com/invite/inv-1?token=tok-alex%40example.test#other-dates')
+    expect(props.otherDatesUrl).toBe('https://www.tee-admin.com/invite/inv-1?token=tok-alex%40example.test#other-dates')
     expect(props).toMatchObject({ inviteeName: 'Alex Speaker', inviterName: 'Rob Recorder', ecclesiaName: HOME })
   })
 
@@ -181,8 +204,8 @@ describe('invitation', () => {
   it('a TEST copy keeps the other-dates button, and its links say test=1 (the invite was never saved)', async () => {
     await sendInvitationEmail(invite(), { testTo: 'rb@example.test' })
     const props = lastRender('invitation')
-    expect(props.dateOptions[0].url).toBe('https://tee-admin.com/invite/inv-1?token=tok-rb%40example.test&test=1&date=2026-11-15')
-    expect(props.otherDatesUrl).toBe('https://tee-admin.com/invite/inv-1?token=tok-rb%40example.test&test=1#other-dates')
+    expect(props.dateOptions[0].url).toBe('https://www.tee-admin.com/invite/inv-1?token=tok-rb%40example.test&test=1&date=2026-11-15')
+    expect(props.otherDatesUrl).toBe('https://www.tee-admin.com/invite/inv-1?token=tok-rb%40example.test&test=1#other-dates')
   })
 })
 
@@ -222,8 +245,8 @@ describe('confirmation, cancellation, swap request, inviter notice', () => {
     const props = lastRender('confirmation')
     expect(props).toMatchObject({
       variant: 'changed',
-      icsUrl: 'https://tee-admin.com/api/invite/inv-1/ics?token=tok-alex%40example.test',
-      manageUrl: 'https://tee-admin.com/invite/inv-1?token=tok-alex%40example.test',
+      icsUrl: 'https://www.tee-admin.com/api/invite/inv-1/ics?token=tok-alex%40example.test',
+      manageUrl: 'https://www.tee-admin.com/invite/inv-1?token=tok-alex%40example.test',
       hallName: 'Example Hall',
       address: '1 Example Street, Example City',
       dateDisplay: 'Sunday, November 15, 2026',
@@ -259,8 +282,8 @@ describe('confirmation, cancellation, swap request, inviter notice', () => {
       createdAt: 'x', expiresAt: '2026-11-15T16:00:00.000Z', version: 1, pkey: 'x', skey: 'META',
     } as any)
     const props = lastRender('swap-request')
-    expect(props.acceptUrl).toBe('https://tee-admin.com/invite/swap/sw-1?token=tok-blair%40example.test&action=accept')
-    expect(props.declineUrl).toBe('https://tee-admin.com/invite/swap/sw-1?token=tok-blair%40example.test&action=decline')
+    expect(props.acceptUrl).toBe('https://www.tee-admin.com/invite/swap/sw-1?token=tok-blair%40example.test&action=accept')
+    expect(props.declineUrl).toBe('https://www.tee-admin.com/invite/swap/sw-1?token=tok-blair%40example.test&action=decline')
     expect(sent()[0]).toMatchObject({ to: 'blair@example.test', replyTo: 'alex@example.test' })
   })
 
@@ -299,7 +322,7 @@ describe('confirmation, cancellation, swap request, inviter notice', () => {
       outcome: 'declined',
       otherSpeakerName: 'Blair',
       requesterDateDisplay: 'Sunday, November 15, 2026 at 11:00am',
-      manageUrl: 'https://tee-admin.com/invite/inv-1?token=tok-alex%40example.test',
+      manageUrl: 'https://www.tee-admin.com/invite/inv-1?token=tok-alex%40example.test',
     })
     expect(sent()[0]).toMatchObject({ to: 'alex@example.test', subject: 'swap-outcome subject' })
     expect(h.claimEmail).toHaveBeenCalledWith('sw-1#swap-outcome', expect.anything())

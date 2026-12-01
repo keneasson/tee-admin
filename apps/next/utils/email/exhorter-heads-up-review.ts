@@ -13,6 +13,7 @@ import {
 } from './exhorter-heads-up'
 import { renderHeadsUpProblemEmail, type HeadsUpProblem } from './exhorter-heads-up-problem'
 import { addressFullName, hasPreferredName } from '@my/app/utils/preferred-name'
+import { siteUrl } from '@my/app/config/tenants'
 
 /**
  * QA-by-redirect for the exhorter heads-up (#124, slice B).
@@ -42,7 +43,7 @@ import { addressFullName, hasPreferredName } from '@my/app/utils/preferred-name'
 const REVIEW_LINK_TTL_MS = 9 * 24 * 60 * 60 * 1000
 
 function baseUrl(): string {
-  return process.env.NEXT_PUBLIC_AUTH_URL || 'https://tee-admin.com'
+  return siteUrl()
 }
 
 function mintToken(): string {
