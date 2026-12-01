@@ -178,6 +178,7 @@ import {
   resolveFollowUp,
   respondSwap,
   sendTestInvitation,
+  liveOtherDatesWindow,
   swapExpiry,
   type Actor,
 } from '@/utils/speaker-invites/service'
@@ -326,6 +327,25 @@ describe('getSlots — one function for "planned, and open?" (§4, criterion 2)'
     expect(tooLate).toMatchObject({ ok: false, code: 'INVALID_INPUT' })
     const atCeiling = await createInvite({ ...base, otherDatesWindow: { from: '2027-02-01', to: '2028-11-12' } })
     expect(atCeiling.ok).toBe(true)
+  })
+})
+
+describe('other open dates are worked out on every read (owner, 2026-12-01)', () => {
+  // NOW is 2026-11-12 (Toronto).
+  const offered = (...dates: string[]) => dates.map((date) => ({ date, time: '11:00', tz: 'America/Toronto' }))
+
+  it('an invitation saved with an old, short window gets the current rule', () => {
+    const saved = { otherDatesWindow: { from: '2026-11-30', to: '2027-02-28' }, offeredDates: offered('2026-12-13', '2027-04-04') }
+    expect(liveOtherDatesWindow(saved)).toEqual({ from: '2026-11-01', to: '2027-06-30' })
+  })
+
+  it('no other dates when the sender did not offer them', () => {
+    expect(liveOtherDatesWindow({ offeredDates: offered('2026-12-13') })).toBeNull()
+  })
+
+  it('closes once two months past the last offered date has gone by', () => {
+    const old = { otherDatesWindow: { from: '2026-01-01', to: '2026-12-31' }, offeredDates: offered('2026-08-02') }
+    expect(liveOtherDatesWindow(old)).toBeNull()
   })
 })
 

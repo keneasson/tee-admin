@@ -157,8 +157,10 @@ export function otherDatesWindowFor(
   offered: string[],
   today: string = todayISO()
 ): { from: string; to: string } {
-  const sorted = [firstOpen, ...offered].sort()
-  const last = sorted[sorted.length - 1]
+  // The last OFFERED date sets the end (the first open date only when nothing is
+  // offered yet), so on the server, where `firstOpen` is today, the end never drifts.
+  const sorted = [...offered].sort()
+  const last = sorted[sorted.length - 1] ?? firstOpen
   const [y, m] = last.slice(0, 7).split('-').map(Number)
   // Day 0 of month (m + 3) is the last day of month (m + 2).
   const end = new Date(Date.UTC(y, m - 1 + 3, 0)).toISOString().slice(0, 10)
