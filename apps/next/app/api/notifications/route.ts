@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '../../../utils/auth'
+import { sessionPersonId } from '../../../utils/notifications/session-person'
 import { notificationRepository } from '@my/app/provider/dynamodb/repositories/notification-repository'
 
 /**
@@ -8,9 +8,9 @@ import { notificationRepository } from '@my/app/provider/dynamodb/repositories/n
  */
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth()
+    const personId = await sessionPersonId()
 
-    if (!session?.user?.email) {
+    if (!personId) {
       return NextResponse.json(
         { error: 'Authentication required' },
         { status: 401 }
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const limit = Math.min(parseInt(searchParams.get('limit') || '50', 10), 200)
 
-    const result = await notificationRepository.getNotifications(session.user.email, limit)
+    const result = await notificationRepository.getNotifications(personId, limit)
     const unreadCount = result.items.filter((n) => n.status === 'unread').length
 
     return NextResponse.json({

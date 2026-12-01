@@ -15,9 +15,31 @@ function generateNotificationId(): string {
 const THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60
 
 /**
+ * A person's notifications live in their own partition, keyed by the PERSON,
+ * never an email address (owner, 2026-12-01: "you are not your email
+ * address"). Every address a person signs in with, on tee-admin or echadhub,
+ * reads the same list. Kept out of the PERSON#{id} partition so the
+ * people-index projection refresh, which reads that whole partition, never
+ * pages through notifications.
+ */
+export const notificationPk = (personId: string) => `NOTIFICATIONS#${personId}`
+const SK_PREFIX = 'NOTIFICATION#'
+
+export interface NotificationInput {
+  recipientPersonId: string
+  type: NotificationType
+  title: string
+  body: string
+  actionUrl?: string
+  sourceId?: string
+  sourceType?: string
+  senderEmail?: string
+}
+
+/**
  * Repository for in-app notification records.
  * Uses 'tee-admin' table with lowercase keys (pkey, skey).
- * pkey: USER#{recipientEmail}, skey: NOTIFICATION#{notificationId}
+ * pkey: NOTIFICATIONS#{personId}, skey: NOTIFICATION#{notificationId}
  */
 export class NotificationRepository extends BaseRepository<NotificationRecord> {
   constructor() {
@@ -28,28 +50,17 @@ export class NotificationRepository extends BaseRepository<NotificationRecord> {
     throw new Error('buildSheetPK not applicable for NotificationRepository')
   }
 
-  /**
-   * Create a notification
-   */
-  async createNotification(params: {
-    recipientEmail: string
-    type: NotificationType
-    title: string
-    body: string
-    actionUrl?: string
-    sourceId?: string
-    sourceType?: string
-    senderEmail?: string
-  }): Promise<NotificationRecord> {
+  async createNotification(params: NotificationInput): Promise<NotificationRecord> {
+    if (!params.recipientPersonId) throw new Error('A notification needs a recipient person.')
     const notificationId = generateNotificationId()
     const now = new Date().toISOString()
     const ttl = Math.floor(Date.now() / 1000) + THIRTY_DAYS_SECONDS
 
     const record = {
-      pkey: `USER#${params.recipientEmail}`,
-      skey: `NOTIFICATION#${notificationId}`,
+      pkey: notificationPk(params.recipientPersonId),
+      skey: `${SK_PREFIX}${notificationId}`,
       notificationId,
-      recipientEmail: params.recipientEmail,
+      recipientPersonId: params.recipientPersonId,
       type: params.type,
       status: 'unread' as NotificationStatus,
       title: params.title,
@@ -68,14 +79,11 @@ export class NotificationRepository extends BaseRepository<NotificationRecord> {
     return record as unknown as NotificationRecord
   }
 
-  /**
-   * Get notifications for a user, newest first
-   */
-  async getNotifications(email: string, limit = 50): Promise<NotificationQueryResult> {
-    const pk = `USER#${email}`
+  /** A person's notifications, newest first. */
+  async getNotifications(personId: string, limit = 50): Promise<NotificationQueryResult> {
     const result = await this.query(
       'pkey = :pk AND begins_with(skey, :skPrefix)',
-      { ':pk': pk, ':skPrefix': 'NOTIFICATION#' },
+      { ':pk': notificationPk(personId), ':skPrefix': SK_PREFIX },
       { limit, scanIndexForward: false }
     )
     return {
@@ -84,84 +92,73 @@ export class NotificationRepository extends BaseRepository<NotificationRecord> {
     }
   }
 
-  /**
-   * Get count of unread notifications
-   */
-  async getUnreadCount(email: string): Promise<number> {
-    const pk = `USER#${email}`
+  async getUnreadCount(personId: string): Promise<number> {
     const result = await this.query(
       'pkey = :pk AND begins_with(skey, :skPrefix)',
-      { ':pk': pk, ':skPrefix': 'NOTIFICATION#' }
+      { ':pk': notificationPk(personId), ':skPrefix': SK_PREFIX }
     )
     return result.items.filter((n) => n.status === 'unread').length
   }
 
-  /**
-   * Mark a single notification as read
-   */
-  async markAsRead(email: string, notificationId: string): Promise<NotificationRecord> {
-    const pk = `USER#${email}`
-    const sk = `NOTIFICATION#${notificationId}`
-    return this.update(pk, sk, {
-      status: 'read',
-      readAt: new Date().toISOString(),
-    } as any)
+  /** Mark one of the person's notifications read. A missing one is left missing (never created). */
+  async markAsRead(personId: string, notificationId: string): Promise<void> {
+    try {
+      await this.update(
+        notificationPk(personId),
+        `${SK_PREFIX}${notificationId}`,
+        { status: 'read', readAt: new Date().toISOString() } as any,
+        { conditionExpression: 'attribute_exists(pkey)' }
+      )
+    } catch (err: any) {
+      if (err?.name !== 'ConditionalCheckFailedException') throw err
+    }
   }
 
-  /**
-   * Mark all unread notifications as read for a user
-   */
-  async markAllAsRead(email: string): Promise<number> {
-    const result = await this.getNotifications(email, 200)
+  async markAllAsRead(personId: string): Promise<number> {
+    const result = await this.getNotifications(personId, 200)
     const unread = result.items.filter((n) => n.status === 'unread')
-
     const now = new Date().toISOString()
-    await Promise.all(
-      unread.map((n) =>
-        this.update(n.pkey, n.skey, {
-          status: 'read',
-          readAt: now,
-        } as any)
-      )
-    )
-
+    await Promise.all(unread.map((n) => this.update(n.pkey, n.skey, { status: 'read', readAt: now } as any)))
     return unread.length
   }
 
-  /**
-   * Delete a notification
-   */
-  async deleteNotification(email: string, notificationId: string): Promise<void> {
-    const pk = `USER#${email}`
-    const sk = `NOTIFICATION#${notificationId}`
-    await this.delete(pk, sk)
+  async deleteNotification(personId: string, notificationId: string): Promise<void> {
+    await this.delete(notificationPk(personId), `${SK_PREFIX}${notificationId}`)
   }
 
-  /**
-   * Create the same notification for multiple recipients
-   */
+  /** The person's notifications about one record (e.g. one invitation). */
+  async findBySource(personId: string, sourceType: string, sourceId: string): Promise<NotificationRecord[]> {
+    const result = await this.getNotifications(personId, 200)
+    return result.items.filter((n) => n.sourceType === sourceType && n.sourceId === sourceId)
+  }
+
+  /** The record was acted on: its notifications stop counting as unread. */
+  async markSourceRead(personId: string, sourceType: string, sourceId: string): Promise<number> {
+    const now = new Date().toISOString()
+    const unread = (await this.findBySource(personId, sourceType, sourceId)).filter((n) => n.status === 'unread')
+    await Promise.all(unread.map((n) => this.update(n.pkey, n.skey, { status: 'read', readAt: now } as any)))
+    return unread.length
+  }
+
+  /** The record is gone (e.g. a cancelled invitation): remove its notifications. */
+  async deleteBySource(personId: string, sourceType: string, sourceId: string): Promise<number> {
+    const found = await this.findBySource(personId, sourceType, sourceId)
+    await Promise.all(found.map((n) => this.delete(n.pkey, n.skey)))
+    return found.length
+  }
+
+  /** The same notification for several people. Duplicates are sent once; failures are logged. */
   async createBulkNotifications(
-    recipientEmails: string[],
-    template: {
-      type: NotificationType
-      title: string
-      body: string
-      actionUrl?: string
-      sourceId?: string
-      sourceType?: string
-      senderEmail?: string
-    }
+    recipientPersonIds: string[],
+    template: Omit<NotificationInput, 'recipientPersonId'>
   ): Promise<number> {
     let created = 0
-    for (const email of recipientEmails) {
+    for (const personId of new Set(recipientPersonIds.filter(Boolean))) {
       try {
-        await this.createNotification({
-          recipientEmail: email,
-          ...template,
-        })
+        await this.createNotification({ recipientPersonId: personId, ...template })
         created++
       } catch (error) {
-        console.error(`Failed to create notification for ${email}:`, error)
+        console.error(`Failed to create notification for person ${personId}:`, error)
       }
     }
     return created

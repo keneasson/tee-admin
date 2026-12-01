@@ -101,22 +101,23 @@ export async function notifyRBsOfSharedEvent(event: Event): Promise<void> {
         !isSameEcclesia(ecclesia.name, hostingName) &&
         shouldNotifyEcclesia(ecclesia, hostingEcclesia, event, scope)
     )
-    // Each candidate's Recording Brother office (inbox, else holder's address)
+    // Each candidate's Recording Brother: the office HOLDER (a person). An
+    // office with no holder has nobody to notify in-app.
     const rbs = await recordingBrothersOf(candidates)
-    const rbEmails = [
-      ...new Set(candidates.map((e) => rbs.get(ecclesiaIdOf(e))?.email).filter((e): e is string => !!e)),
+    const rbPersonIds = [
+      ...new Set(candidates.map((e) => rbs.get(ecclesiaIdOf(e))?.personId).filter((id): id is string => !!id)),
     ]
 
-    if (rbEmails.length === 0) return
+    if (rbPersonIds.length === 0) return
 
     const template = buildEventSharedNotification(
       event.title,
-      '', // recipientEmail filled per-recipient by createBulkNotifications
+      '', // recipient filled per-person by createBulkNotifications
       event.id,
       event.createdBy
     )
 
-    await notificationRepository.createBulkNotifications(rbEmails, {
+    await notificationRepository.createBulkNotifications(rbPersonIds, {
       type: template.type,
       title: template.title,
       body: template.body,
@@ -126,7 +127,7 @@ export async function notifyRBsOfSharedEvent(event: Event): Promise<void> {
       senderEmail: template.senderEmail,
     })
 
-    console.log(`🔔 Notified ${rbEmails.length} RBs about shared event "${event.title}" (scope: ${scope})`)
+    console.log(`🔔 Notified ${rbPersonIds.length} RBs about shared event "${event.title}" (scope: ${scope})`)
   } catch (error) {
     console.error('Failed to notify RBs of shared event (non-blocking):', error)
   }

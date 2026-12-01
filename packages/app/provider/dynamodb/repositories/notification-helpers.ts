@@ -15,12 +15,12 @@ interface NotificationTemplate {
  */
 export function buildEventSharedNotification(
   eventTitle: string,
-  recipientEmail: string,
+  recipientPersonId: string,
   eventId: string,
   senderEmail?: string
-): NotificationTemplate & { recipientEmail: string } {
+): NotificationTemplate & { recipientPersonId: string } {
   return {
-    recipientEmail,
+    recipientPersonId,
     type: 'event_shared',
     title: `Event shared: ${eventTitle}`,
     body: `A new event "${eventTitle}" has been shared with your ecclesia.`,
@@ -36,11 +36,11 @@ export function buildEventSharedNotification(
  */
 export function buildContactRequestNotification(
   requesterName: string,
-  recipientEmail: string,
+  recipientPersonId: string,
   requestId?: string
-): NotificationTemplate & { recipientEmail: string } {
+): NotificationTemplate & { recipientPersonId: string } {
   return {
-    recipientEmail,
+    recipientPersonId,
     type: 'contact_request',
     title: `Contact request from ${requesterName}`,
     body: `${requesterName} would like to get in touch with you.`,
@@ -55,12 +55,12 @@ export function buildContactRequestNotification(
  */
 export function buildEditRequestNotification(
   requesterName: string,
-  recipientEmail: string,
+  recipientPersonId: string,
   field: string,
   requestId?: string
-): NotificationTemplate & { recipientEmail: string } {
+): NotificationTemplate & { recipientPersonId: string } {
   return {
-    recipientEmail,
+    recipientPersonId,
     type: 'edit_request',
     title: `Edit suggestion from ${requesterName}`,
     body: `${requesterName} has suggested a change to your ${field}.`,
@@ -74,12 +74,12 @@ export function buildEditRequestNotification(
  * Build a notification for an RB nomination.
  */
 export function buildRBNominationNotification(
-  nomineeEmail: string,
+  nomineePersonId: string,
   ecclesia: string,
   nominationId?: string
-): NotificationTemplate & { recipientEmail: string } {
+): NotificationTemplate & { recipientPersonId: string } {
   return {
-    recipientEmail: nomineeEmail,
+    recipientPersonId: nomineePersonId,
     type: 'rb_nomination',
     title: 'Recording Brother Nomination',
     body: `You have been nominated as Recording Brother for ${ecclesia}.`,
@@ -93,13 +93,13 @@ export function buildRBNominationNotification(
  * Build a generic system notification.
  */
 export function buildSystemNotification(
-  recipientEmail: string,
+  recipientPersonId: string,
   title: string,
   body: string,
   actionUrl?: string
-): NotificationTemplate & { recipientEmail: string } {
+): NotificationTemplate & { recipientPersonId: string } {
   return {
-    recipientEmail,
+    recipientPersonId,
     type: 'system',
     title,
     body,

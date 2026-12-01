@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { auth } from '../../../../utils/auth'
+import { sessionPersonId } from '../../../../utils/notifications/session-person'
 import { notificationRepository } from '@my/app/provider/dynamodb/repositories/notification-repository'
 
 /**
@@ -10,9 +10,9 @@ export async function PATCH(
   { params }: { params: Promise<{ notificationId: string }> }
 ) {
   try {
-    const session = await auth()
+    const personId = await sessionPersonId()
 
-    if (!session?.user?.email) {
+    if (!personId) {
       return NextResponse.json(
         { error: 'Authentication required' },
         { status: 401 }
@@ -21,7 +21,7 @@ export async function PATCH(
 
     const { notificationId } = await params
 
-    await notificationRepository.markAsRead(session.user.email, notificationId)
+    await notificationRepository.markAsRead(personId, notificationId)
 
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -41,9 +41,9 @@ export async function DELETE(
   { params }: { params: Promise<{ notificationId: string }> }
 ) {
   try {
-    const session = await auth()
+    const personId = await sessionPersonId()
 
-    if (!session?.user?.email) {
+    if (!personId) {
       return NextResponse.json(
         { error: 'Authentication required' },
         { status: 401 }
@@ -52,7 +52,7 @@ export async function DELETE(
 
     const { notificationId } = await params
 
-    await notificationRepository.deleteNotification(session.user.email, notificationId)
+    await notificationRepository.deleteNotification(personId, notificationId)
 
     return NextResponse.json({ success: true })
   } catch (error) {
