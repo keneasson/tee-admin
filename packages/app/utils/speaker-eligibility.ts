@@ -74,10 +74,47 @@ export function isGender(v: unknown): v is Gender {
   return v === 'male' || v === 'female'
 }
 
+export type Honorific = 'Mr' | 'Miss' | 'Mrs'
+
+export function isHonorific(v: unknown): v is Honorific {
+  return v === 'Mr' || v === 'Miss' || v === 'Mrs'
+}
+
 export interface SpeakerFactsEdit {
   gender?: Gender | null
   baptized?: boolean | null
   baptismDate?: string | null
+  /** Mr / Miss / Mrs: only for someone recorded as not baptized. */
+  honorific?: Honorific | null
+}
+
+/** Shown when an edit would undo a recorded baptism. */
+export const BAPTISM_IS_FINAL = 'Baptism is recorded and cannot be undone.'
+
+/**
+ * Baptism is one-way (owner, 2026-12-01): once recorded, never back to "not
+ * baptized" or unrecorded, and never Mr / Miss / Mrs again. A Mr who is
+ * baptized becomes a Brother; a Miss or Mrs, a Sister: the gender carries over
+ * from the title, without asking again. Checked against the stored record
+ * before every save (the repository re-checks atomically).
+ */
+export function applyBaptismRule(
+  current: { baptized?: boolean | null; gender?: Gender | null; honorific?: Honorific | null } | null | undefined,
+  facts: SpeakerFactsEdit
+): { ok: true; facts: SpeakerFactsEdit } | { ok: false; error: string } {
+  const wasBaptized = current?.baptized === true
+  if (wasBaptized && 'baptized' in facts && facts.baptized !== true) return { ok: false, error: BAPTISM_IS_FINAL }
+  if (wasBaptized && facts.honorific) return { ok: false, error: BAPTISM_IS_FINAL }
+  const becomesBaptized = !wasBaptized && facts.baptized === true
+  const title = current?.honorific
+  if (becomesBaptized && title) {
+    const implied: Gender = title === 'Mr' ? 'male' : 'female'
+    if (facts.gender != null && facts.gender !== implied) {
+      return { ok: false, error: `A baptized ${title} is a ${implied === 'male' ? 'Brother' : 'Sister'}.` }
+    }
+    return { ok: true, facts: { ...facts, gender: implied, honorific: null } }
+  }
+  return { ok: true, facts }
 }
 
 /**
@@ -104,8 +141,36 @@ export function parseSpeakerFactsEdit(
       return { ok: false, error: 'The baptism date must be YYYY-MM-DD.' }
     } else facts.baptismDate = d
   }
+  if ('honorific' in body) {
+    if (body.honorific !== null && !isHonorific(body.honorific)) return { ok: false, error: 'Title must be Mr, Miss or Mrs.' }
+    facts.honorific = body.honorific as Honorific | null
+  }
+  if (facts.honorific) {
+    if (facts.baptized === true) return { ok: false, error: 'Mr, Miss and Mrs are for people who are not baptized.' }
+    const implied: Gender = facts.honorific === 'Mr' ? 'male' : 'female'
+    if (facts.gender != null && facts.gender !== implied) return { ok: false, error: `${facts.honorific} does not match the recorded gender.` }
+    facts.gender = implied
+  }
+  // Keep the facts consistent: baptized clears the honorific; not baptized clears the date.
+  if (facts.baptized === true && facts.honorific === undefined) facts.honorific = null
+  if (facts.baptized === false) facts.baptismDate = null
   return { ok: true, facts }
 }
 
 export const hasSpeakerFacts = (f: SpeakerFactsEdit) =>
-  f.gender !== undefined || f.baptized !== undefined || f.baptismDate !== undefined
+  f.gender !== undefined || f.baptized !== undefined || f.baptismDate !== undefined || f.honorific !== undefined
+
+/** The read-only line on the profile card. Short; nothing recorded says so. */
+export function describeSpeakerFacts(f: {
+  gender?: Gender | null
+  baptized?: boolean | null
+  baptismDate?: string | null
+  honorific?: Honorific | null
+}): string {
+  if (f.baptized === true) {
+    const title = f.gender === 'male' ? 'Brother' : f.gender === 'female' ? 'Sister' : null
+    return `${title ? `${title} · ` : ''}Baptized${f.baptismDate ? ` (${f.baptismDate})` : ''}`
+  }
+  if (f.baptized === false) return `${f.honorific ? `${f.honorific} · ` : ''}Not baptized`
+  return 'Baptism not recorded'
+}

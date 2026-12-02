@@ -550,6 +550,7 @@ export interface PersonRecord extends BaseRecord {
   baptismDate?: string | null       // YYYY-MM-DD, optional
   baptizedSetByPersonId?: string
   baptizedSetAt?: string
+  honorific?: 'Mr' | 'Miss' | 'Mrs' | null  // only meaningful when baptized === false; audited with the baptized fields
 
   createdAt: string
 }

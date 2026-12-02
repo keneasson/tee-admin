@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   confirmBrotherChanges,
+  describeSpeakerFacts,
   isConfirmedBrother,
   isInvitableSpeaker,
   parseSpeakerFactsEdit,
+  applyBaptismRule,
+  BAPTISM_IS_FINAL,
   titleFor,
   titledName,
 } from '@my/app/utils/speaker-eligibility'
@@ -114,19 +117,85 @@ describe('ecclesia autocomplete matching', () => {
   })
 })
 
+describe('describeSpeakerFacts', () => {
+  const base = { gender: null, baptized: null, baptismDate: null, honorific: null } as const
+  it('says what is recorded, briefly', () => {
+    expect(describeSpeakerFacts({ ...base, gender: 'male', baptized: true, baptismDate: '2001-05-06' })).toBe('Brother · Baptized (2001-05-06)')
+    expect(describeSpeakerFacts({ ...base, gender: 'female', baptized: true })).toBe('Sister · Baptized')
+    expect(describeSpeakerFacts({ ...base, gender: 'female', baptized: false, honorific: 'Mrs' })).toBe('Mrs · Not baptized')
+    expect(describeSpeakerFacts({ ...base, baptized: false })).toBe('Not baptized')
+    expect(describeSpeakerFacts(base)).toBe('Baptism not recorded')
+  })
+})
+
 describe('parseSpeakerFactsEdit (profile / admin person form)', () => {
   it('reads Brother / Sister / Not set, Yes / No / Not set and an optional date', () => {
     expect(parseSpeakerFactsEdit({ gender: 'male', baptized: true, baptismDate: '2001-06-03' })).toEqual({
-      ok: true, facts: { gender: 'male', baptized: true, baptismDate: '2001-06-03' },
+      ok: true, facts: { gender: 'male', baptized: true, baptismDate: '2001-06-03', honorific: null },
     })
     expect(parseSpeakerFactsEdit({ gender: null, baptized: null, baptismDate: '' })).toEqual({
       ok: true, facts: { gender: null, baptized: null, baptismDate: null },
     })
     expect(parseSpeakerFactsEdit({ firstName: 'x' })).toEqual({ ok: true, facts: {} })
   })
+  it('reads Mr / Miss / Mrs for the unbaptized and sets the gender from it', () => {
+    expect(parseSpeakerFactsEdit({ baptized: false, honorific: 'Mrs', baptismDate: '2001-06-03' })).toEqual({
+      ok: true, facts: { baptized: false, honorific: 'Mrs', gender: 'female', baptismDate: null },
+    })
+    expect(parseSpeakerFactsEdit({ baptized: false, honorific: 'Mr', gender: 'male' })).toEqual({
+      ok: true, facts: { baptized: false, honorific: 'Mr', gender: 'male', baptismDate: null },
+    })
+    expect(parseSpeakerFactsEdit({ honorific: null })).toEqual({ ok: true, facts: { honorific: null } })
+  })
+  it('refuses a title for the baptized, an unknown title, or one that contradicts the gender', () => {
+    expect(parseSpeakerFactsEdit({ baptized: true, honorific: 'Mr' }).ok).toBe(false)
+    expect(parseSpeakerFactsEdit({ honorific: 'Dr' }).ok).toBe(false)
+    expect(parseSpeakerFactsEdit({ baptized: false, honorific: 'Miss', gender: 'male' }).ok).toBe(false)
+  })
+  it('Baptized Yes clears any title', () => {
+    expect(parseSpeakerFactsEdit({ baptized: true, gender: 'female' })).toEqual({
+      ok: true, facts: { baptized: true, gender: 'female', honorific: null },
+    })
+  })
   it('refuses anything else', () => {
     expect(parseSpeakerFactsEdit({ gender: 'm' }).ok).toBe(false)
     expect(parseSpeakerFactsEdit({ baptized: 'yes' }).ok).toBe(false)
     expect(parseSpeakerFactsEdit({ baptismDate: '03/06/2001' }).ok).toBe(false)
+  })
+})
+
+describe('baptism is one-way (owner, 2026-12-01)', () => {
+  const brother = { baptized: true, gender: 'male' as const, honorific: null }
+
+  it('never goes back to not baptized, or unrecorded', () => {
+    expect(applyBaptismRule(brother, { baptized: false })).toEqual({ ok: false, error: BAPTISM_IS_FINAL })
+    expect(applyBaptismRule(brother, { baptized: null })).toEqual({ ok: false, error: BAPTISM_IS_FINAL })
+  })
+
+  it('never takes Mr, Miss or Mrs once baptized', () => {
+    expect(applyBaptismRule(brother, { honorific: 'Mr', gender: 'male' }).ok).toBe(false)
+  })
+
+  it('still lets a baptized person correct the date', () => {
+    expect(applyBaptismRule(brother, { baptized: true, baptismDate: '2001-05-06', honorific: null }).ok).toBe(true)
+  })
+
+  it('a baptized Mr becomes a Brother; a Miss or Mrs, a Sister, without asking', () => {
+    const mr = applyBaptismRule({ baptized: false, gender: 'male', honorific: 'Mr' }, { baptized: true, honorific: null })
+    expect(mr).toEqual({ ok: true, facts: { baptized: true, honorific: null, gender: 'male' } })
+    for (const title of ['Miss', 'Mrs'] as const) {
+      const r = applyBaptismRule({ baptized: false, gender: 'female', honorific: title }, { baptized: true, honorific: null })
+      expect(r.ok && r.facts.gender).toBe('female')
+    }
+  })
+
+  it('refuses a baptized Mrs becoming a Brother', () => {
+    const r = applyBaptismRule({ baptized: false, gender: 'female', honorific: 'Mrs' }, { baptized: true, gender: 'male' })
+    expect(r).toEqual({ ok: false, error: 'A baptized Mrs is a Sister.' })
+  })
+
+  it('leaves unrecorded people free to be recorded either way', () => {
+    expect(applyBaptismRule(null, { baptized: false, honorific: 'Miss', gender: 'female' }).ok).toBe(true)
+    expect(applyBaptismRule({}, { baptized: true, gender: 'male' }).ok).toBe(true)
   })
 })

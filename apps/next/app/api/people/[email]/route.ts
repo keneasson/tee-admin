@@ -21,7 +21,8 @@ import {
 } from '@my/app/utils/placeholder-email'
 import { resolvePersonParam } from '@my/app/utils/resolve-person-param'
 import { personForSessionEmail } from '@/utils/session-person'
-import { hasSpeakerFacts, parseSpeakerFactsEdit } from '@my/app/utils/speaker-eligibility'
+import { applyBaptismRule, hasSpeakerFacts, parseSpeakerFactsEdit } from '@my/app/utils/speaker-eligibility'
+import { BaptismIsFinalError } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { isSameEcclesia as sameEcclesia } from '@my/app/utils/ecclesia-name'
 import { refuseClosedEcclesia } from '@/utils/ecclesia-assignment'
 
@@ -50,6 +51,7 @@ interface MemberProfile {
   gender?: 'male' | 'female' | null
   baptized?: boolean | null
   baptismDate?: string | null
+  honorific?: 'Mr' | 'Miss' | 'Mrs' | null
   availableContactMethods?: ContactRequestType[]
   role?: string
   managedRegions?: string[]
@@ -121,8 +123,13 @@ interface MemberProfile {
  * Looks up by any email via GSI1, returns full profile with privacy filtering.
  */
 /** The recorded facts (§9b) an editor sees on this form; null = not set. */
-function speakerFactsOf(p: { gender?: 'male' | 'female' | null; baptized?: boolean | null; baptismDate?: string | null }) {
-  return { gender: p.gender ?? null, baptized: p.baptized ?? null, baptismDate: p.baptismDate ?? null }
+function speakerFactsOf(p: {
+  gender?: 'male' | 'female' | null
+  baptized?: boolean | null
+  baptismDate?: string | null
+  honorific?: 'Mr' | 'Miss' | 'Mrs' | null
+}) {
+  return { gender: p.gender ?? null, baptized: p.baptized ?? null, baptismDate: p.baptismDate ?? null, honorific: p.honorific ?? null }
 }
 
 export async function GET(
@@ -581,7 +588,7 @@ export async function PATCH(
     // Same permission as the other fields on this form.
     const parsedFacts = parseSpeakerFactsEdit(body)
     if (!parsedFacts.ok) return NextResponse.json({ error: parsedFacts.error }, { status: 400 })
-    const facts = parsedFacts.facts
+    let facts = parsedFacts.facts
 
     if (Object.keys(updates).length === 0 && !hasSpeakerFacts(facts)) {
       return NextResponse.json(
@@ -594,8 +601,17 @@ export async function PATCH(
     if (closed) return closed
 
     if (hasSpeakerFacts(facts)) {
+      // Baptism is one-way (owner, 2026-12-01); a baptized Mr/Miss/Mrs becomes Brother/Sister.
+      const ruled = applyBaptismRule(targetPerson, facts)
+      if (!ruled.ok) return NextResponse.json({ error: ruled.error }, { status: 409 })
+      facts = ruled.facts
       const editor = await personForSessionEmail(session.user.email)
-      await personRepository.setSpeakerFacts(targetPerson.personId, facts, editor?.personId ?? session.user.email)
+      try {
+        await personRepository.setSpeakerFacts(targetPerson.personId, facts, editor?.personId ?? session.user.email)
+      } catch (err) {
+        if (err instanceof BaptismIsFinalError) return NextResponse.json({ error: err.message }, { status: 409 })
+        throw err
+      }
     }
     // updatePerson auto-recalculates displayName, GSI2, GSI3 keys
     const updated =
@@ -618,6 +634,7 @@ export async function PATCH(
         gender: updated.gender ?? null,
         baptized: updated.baptized ?? null,
         baptismDate: updated.baptismDate ?? null,
+        honorific: updated.honorific ?? null,
       },
     })
   } catch (error) {

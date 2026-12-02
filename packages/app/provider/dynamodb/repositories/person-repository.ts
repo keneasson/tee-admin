@@ -20,7 +20,16 @@ import type {
   PhoneType,
 } from '../types'
 
+/** setSpeakerFacts refused an edit that would undo a recorded baptism. */
+export class BaptismIsFinalError extends Error {
+  constructor() {
+    super('Baptism is recorded and cannot be undone.')
+    this.name = 'BaptismIsFinalError'
+  }
+}
+
 // Input types for creating/updating persons
+
 export interface CreatePersonInput {
   // Optional: a record may be created with NO email (visiting speakers
   // harvested from the schedule have none). Emailless creation is only allowed
@@ -503,7 +512,12 @@ export class PersonRepository extends BaseRepository<PersonRecord> {
    */
   async setSpeakerFacts(
     personId: string,
-    facts: { gender?: 'male' | 'female' | null; baptized?: boolean | null; baptismDate?: string | null },
+    facts: {
+      gender?: 'male' | 'female' | null
+      baptized?: boolean | null
+      baptismDate?: string | null
+      honorific?: 'Mr' | 'Miss' | 'Mrs' | null
+    },
     byPersonId: string
   ): Promise<void> {
     const now = new Date().toISOString()
@@ -511,7 +525,7 @@ export class PersonRepository extends BaseRepository<PersonRecord> {
     const removes: string[] = []
     const values: Record<string, unknown> = {}
     const names: Record<string, string> = {}
-    const field = (key: 'gender' | 'baptized' | 'baptismDate', value: unknown) => {
+    const field = (key: 'gender' | 'baptized' | 'baptismDate' | 'honorific', value: unknown) => {
       names[`#${key}`] = key
       if (value === null) removes.push(`#${key}`)
       else {
@@ -525,22 +539,37 @@ export class PersonRepository extends BaseRepository<PersonRecord> {
     }
     if (facts.baptized !== undefined) field('baptized', facts.baptized)
     if (facts.baptismDate !== undefined) field('baptismDate', facts.baptismDate)
-    if (facts.baptized !== undefined || facts.baptismDate !== undefined) {
+    if (facts.honorific !== undefined) field('honorific', facts.honorific)
+    if (facts.baptized !== undefined || facts.baptismDate !== undefined || facts.honorific !== undefined) {
       sets.push('baptizedSetByPersonId = :by', 'baptizedSetAt = :now')
     }
     if (sets.length === 0) return
     values[':by'] = byPersonId
     values[':now'] = now
-    await docClient.send(
-      new UpdateCommand({
-        TableName: tableNames.admin,
-        Key: { pkey: `PERSON#${personId}`, skey: 'PROFILE' },
-        UpdateExpression: `SET ${sets.join(', ')}${removes.length ? ` REMOVE ${removes.join(', ')}` : ''}`,
-        ConditionExpression: 'attribute_exists(pkey)',
-        ExpressionAttributeNames: names,
-        ExpressionAttributeValues: values,
-      })
-    )
+    // Baptism is one-way: an edit that unrecords it or sets Mr/Miss/Mrs only
+    // applies to someone not (yet) recorded as baptized. Checked atomically.
+    const undoesBaptism = (facts.baptized !== undefined && facts.baptized !== true) || !!facts.honorific
+    let condition = 'attribute_exists(pkey)'
+    if (undoesBaptism) {
+      names['#bap'] = 'baptized'
+      values[':bapTrue'] = true
+      condition += ' AND (attribute_not_exists(#bap) OR #bap <> :bapTrue)'
+    }
+    try {
+      await docClient.send(
+        new UpdateCommand({
+          TableName: tableNames.admin,
+          Key: { pkey: `PERSON#${personId}`, skey: 'PROFILE' },
+          UpdateExpression: `SET ${sets.join(', ')}${removes.length ? ` REMOVE ${removes.join(', ')}` : ''}`,
+          ConditionExpression: condition,
+          ExpressionAttributeNames: names,
+          ExpressionAttributeValues: values,
+        })
+      )
+    } catch (err: any) {
+      if (undoesBaptism && err?.name === 'ConditionalCheckFailedException') throw new BaptismIsFinalError()
+      throw err
+    }
   }
 
   /**
