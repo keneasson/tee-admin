@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '../../../../utils/auth'
 import { personRepository } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { personForSessionEmail } from '@/utils/session-person'
-import { hasSpeakerFacts, parseSpeakerFactsEdit } from '@my/app/utils/speaker-eligibility'
+import { applyBaptismRule, hasSpeakerFacts, parseSpeakerFactsEdit } from '@my/app/utils/speaker-eligibility'
+import { BaptismIsFinalError } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { refuseClosedEcclesia } from '@/utils/ecclesia-assignment'
 
 export async function GET() {
@@ -122,7 +123,7 @@ export async function PATCH(request: NextRequest) {
     // Recorded facts (§9b): gender / baptized / baptismDate, null = Not set.
     const parsedFacts = parseSpeakerFactsEdit(body)
     if (!parsedFacts.ok) return NextResponse.json({ error: parsedFacts.error }, { status: 400 })
-    const facts = parsedFacts.facts
+    let facts = parsedFacts.facts
 
     if (Object.keys(updates).length === 0 && !hasSpeakerFacts(facts)) {
       return NextResponse.json(
@@ -148,7 +149,18 @@ export async function PATCH(request: NextRequest) {
     const closed = await refuseClosedEcclesia(updates.ecclesia, person.ecclesia)
     if (closed) return closed
 
-    if (hasSpeakerFacts(facts)) await personRepository.setSpeakerFacts(person.personId, facts, person.personId)
+    if (hasSpeakerFacts(facts)) {
+      // Baptism is one-way (owner, 2026-12-01); a baptized Mr/Miss/Mrs becomes Brother/Sister.
+      const ruled = applyBaptismRule(person, facts)
+      if (!ruled.ok) return NextResponse.json({ error: ruled.error }, { status: 409 })
+      facts = ruled.facts
+      try {
+        await personRepository.setSpeakerFacts(person.personId, facts, person.personId)
+      } catch (err) {
+        if (err instanceof BaptismIsFinalError) return NextResponse.json({ error: err.message }, { status: 409 })
+        throw err
+      }
+    }
     const updated =
       Object.keys(updates).length > 0
         ? await personRepository.updatePerson(person.personId, updates)

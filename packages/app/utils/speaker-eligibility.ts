@@ -88,6 +88,35 @@ export interface SpeakerFactsEdit {
   honorific?: Honorific | null
 }
 
+/** Shown when an edit would undo a recorded baptism. */
+export const BAPTISM_IS_FINAL = 'Baptism is recorded and cannot be undone.'
+
+/**
+ * Baptism is one-way (owner, 2026-12-01): once recorded, never back to "not
+ * baptized" or unrecorded, and never Mr / Miss / Mrs again. A Mr who is
+ * baptized becomes a Brother; a Miss or Mrs, a Sister: the gender carries over
+ * from the title, without asking again. Checked against the stored record
+ * before every save (the repository re-checks atomically).
+ */
+export function applyBaptismRule(
+  current: { baptized?: boolean | null; gender?: Gender | null; honorific?: Honorific | null } | null | undefined,
+  facts: SpeakerFactsEdit
+): { ok: true; facts: SpeakerFactsEdit } | { ok: false; error: string } {
+  const wasBaptized = current?.baptized === true
+  if (wasBaptized && 'baptized' in facts && facts.baptized !== true) return { ok: false, error: BAPTISM_IS_FINAL }
+  if (wasBaptized && facts.honorific) return { ok: false, error: BAPTISM_IS_FINAL }
+  const becomesBaptized = !wasBaptized && facts.baptized === true
+  const title = current?.honorific
+  if (becomesBaptized && title) {
+    const implied: Gender = title === 'Mr' ? 'male' : 'female'
+    if (facts.gender != null && facts.gender !== implied) {
+      return { ok: false, error: `A baptized ${title} is a ${implied === 'male' ? 'Brother' : 'Sister'}.` }
+    }
+    return { ok: true, facts: { ...facts, gender: implied, honorific: null } }
+  }
+  return { ok: true, facts }
+}
+
 /**
  * Read the recorded-facts part of an edit body (profile / admin person form).
  * Each key is optional; `null` means "Not set". Unknown values are refused.

@@ -20,7 +20,16 @@ import type {
   PhoneType,
 } from '../types'
 
+/** setSpeakerFacts refused an edit that would undo a recorded baptism. */
+export class BaptismIsFinalError extends Error {
+  constructor() {
+    super('Baptism is recorded and cannot be undone.')
+    this.name = 'BaptismIsFinalError'
+  }
+}
+
 // Input types for creating/updating persons
+
 export interface CreatePersonInput {
   // Optional: a record may be created with NO email (visiting speakers
   // harvested from the schedule have none). Emailless creation is only allowed
@@ -537,16 +546,30 @@ export class PersonRepository extends BaseRepository<PersonRecord> {
     if (sets.length === 0) return
     values[':by'] = byPersonId
     values[':now'] = now
-    await docClient.send(
-      new UpdateCommand({
-        TableName: tableNames.admin,
-        Key: { pkey: `PERSON#${personId}`, skey: 'PROFILE' },
-        UpdateExpression: `SET ${sets.join(', ')}${removes.length ? ` REMOVE ${removes.join(', ')}` : ''}`,
-        ConditionExpression: 'attribute_exists(pkey)',
-        ExpressionAttributeNames: names,
-        ExpressionAttributeValues: values,
-      })
-    )
+    // Baptism is one-way: an edit that unrecords it or sets Mr/Miss/Mrs only
+    // applies to someone not (yet) recorded as baptized. Checked atomically.
+    const undoesBaptism = (facts.baptized !== undefined && facts.baptized !== true) || !!facts.honorific
+    let condition = 'attribute_exists(pkey)'
+    if (undoesBaptism) {
+      names['#bap'] = 'baptized'
+      values[':bapTrue'] = true
+      condition += ' AND (attribute_not_exists(#bap) OR #bap <> :bapTrue)'
+    }
+    try {
+      await docClient.send(
+        new UpdateCommand({
+          TableName: tableNames.admin,
+          Key: { pkey: `PERSON#${personId}`, skey: 'PROFILE' },
+          UpdateExpression: `SET ${sets.join(', ')}${removes.length ? ` REMOVE ${removes.join(', ')}` : ''}`,
+          ConditionExpression: condition,
+          ExpressionAttributeNames: names,
+          ExpressionAttributeValues: values,
+        })
+      )
+    } catch (err: any) {
+      if (undoesBaptism && err?.name === 'ConditionalCheckFailedException') throw new BaptismIsFinalError()
+      throw err
+    }
   }
 
   /**

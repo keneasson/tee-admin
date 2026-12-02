@@ -74,14 +74,25 @@ export function SpeakerFactsCard({ facts, onSave, testID = 'speaker-facts' }: Sp
         <Choice
           label="Baptized"
           value={draft.baptized === true ? 'yes' : draft.baptized === false ? 'no' : ''}
-          options={[
-            { value: 'yes', label: 'Yes' },
-            { value: 'no', label: 'No' },
-          ]}
+          // Baptism is one-way (owner, 2026-12-01): once recorded, "No" is not offered.
+          options={
+            facts.baptized === true
+              ? [{ value: 'yes', label: 'Yes' }]
+              : [
+                  { value: 'yes', label: 'Yes' },
+                  { value: 'no', label: 'No' },
+                ]
+          }
           onChange={(v) =>
             setDraft(
               v === 'yes'
-                ? { ...draft, baptized: true, honorific: null, gender: draft.honorific ? null : draft.gender }
+                ? {
+                    ...draft,
+                    baptized: true,
+                    honorific: null,
+                    // A baptized Mr is a Brother; a Miss or Mrs, a Sister. No need to ask again.
+                    gender: draft.honorific ? (draft.honorific === 'Mr' ? 'male' : 'female') : draft.gender,
+                  }
                 : { ...draft, baptized: false, baptismDate: null, gender: draft.honorific ? draft.gender : null }
             )
           }
