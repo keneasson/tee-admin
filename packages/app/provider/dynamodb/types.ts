@@ -903,7 +903,7 @@ export type NotificationQueryResult = {
 }
 
 export function isNotificationRecord(record: any): record is NotificationRecord {
-  return record && record.pkey && record.pkey.startsWith('USER#') && record.skey?.startsWith('NOTIFICATION#')
+  return record && record.pkey && record.pkey.startsWith('NOTIFICATIONS#') && record.skey?.startsWith('NOTIFICATION#')
 }
 
 // ===== ORGANIZATION SYSTEM =====
