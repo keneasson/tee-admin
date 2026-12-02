@@ -148,9 +148,10 @@ export async function POST(
 
     // Notify publisher ecclesia's RB about the new subscriber (fire-and-forget)
     const publisherRb = await recordingBrotherOf(publisher).catch(() => null)
-    if (publisherRb?.email) {
+    // Addressed to the office holder (a person), not the office's address.
+    if (publisherRb?.personId) {
       const notification = buildSystemNotification(
-        publisherRb.email,
+        publisherRb.personId,
         'New subscriber',
         `${subscriberEcclesia} has subscribed to your events.`,
         `/directory/ecclesias/${encodeURIComponent(publisher.name)}`

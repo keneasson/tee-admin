@@ -19,7 +19,7 @@ vi.mock('../utils/dynamodb/locations', () => ({
   getEcclesiaByName: vi.fn(async (name: string) => h.ecclesias.find((e) => e.name === name) ?? null),
 }))
 vi.mock('@/utils/ecclesia-offices', () => ({
-  recordingBrothersOf: vi.fn(async (list: any[]) => new Map(list.map((e) => [e.ecclesiaId, { email: `rb@${e.ecclesiaId}.example.org` }]))),
+  recordingBrothersOf: vi.fn(async (list: any[]) => new Map(list.map((e) => [e.ecclesiaId, { personId: `p-rb-${e.ecclesiaId}`, email: `rb@${e.ecclesiaId}.example.org` }]))),
 }))
 vi.mock('@my/app/provider/dynamodb/repositories/notification-repository', () => ({
   notificationRepository: { createBulkNotifications: h.createBulkNotifications },
@@ -48,7 +48,7 @@ beforeEach(() => {
 describe('event sharing', () => {
   it('never notifies a closed ecclesia', async () => {
     await notifyRBsOfSharedEvent({ id: 'ev', title: 'Placeholder', type: 'general', hostingEcclesia: { name: 'Host Ecclesia' } } as any)
-    expect(h.createBulkNotifications).toHaveBeenCalledWith(['rb@open-ecclesia.example.org'], expect.anything())
+    expect(h.createBulkNotifications).toHaveBeenCalledWith(['p-rb-open-ecclesia'], expect.anything())
   })
 })
 

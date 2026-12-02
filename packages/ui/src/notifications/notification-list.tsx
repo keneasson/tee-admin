@@ -7,6 +7,7 @@ import {
   UserPlus,
   FileEdit,
   Award,
+  Mic,
   Info,
   Check,
   CheckCheck,
@@ -41,6 +42,7 @@ const typeIcons: Record<NotificationType, React.ElementType> = {
   contact_request: UserPlus,
   edit_request: FileEdit,
   rb_nomination: Award,
+  speaker_invite: Mic,
   system: Info,
 }
 
@@ -49,6 +51,7 @@ const typeLabels: Record<NotificationType, string> = {
   contact_request: 'Contact Request',
   edit_request: 'Edit Request',
   rb_nomination: 'RB Nomination',
+  speaker_invite: 'Speaking Invitation',
   system: 'System',
 }
 

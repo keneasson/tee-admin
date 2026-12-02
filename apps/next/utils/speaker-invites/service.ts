@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { personRepository } from '@my/app/provider/dynamodb/repositories/person-repository'
+import { notificationRepository } from '@my/app/provider/dynamodb/repositories/notification-repository'
 import { serviceOverrideRepository } from '@my/app/provider/dynamodb/repositories/service-override-repository'
 import { buildCellPut } from '@my/app/provider/schedule-cells/store'
 import {
@@ -248,6 +249,39 @@ async function afterCommitEmail(
       .appendHistory(inviteId, [historyEntry('email_failed', actor, { note: `${label}: ${err?.message ?? String(err)}` })])
       .catch((e) => console.error('[speaker-invites] could not record email failure:', e))
   }
+}
+
+/** In-app notifications about an invitation carry this sourceType + the inviteId. */
+export const INVITE_NOTIFICATION_SOURCE = 'speaker_invite'
+
+/**
+ * The invitee's in-app notice of an invitation, addressed to the PERSON (so it
+ * shows on every address they sign in with, on either site). The link is
+ * relative: it opens on whichever site they are signed in to, and the page
+ * recognizes them by their session. Never blocks or fails the caller.
+ */
+async function inviteNotice(label: string, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run()
+  } catch (err) {
+    console.error(`[speaker-invites] ${label} notification failed:`, err)
+  }
+}
+
+function notifyInvitee(invite: SpeakerInviteRecord): Promise<void> {
+  if (!invite.inviteePersonId) return Promise.resolve()
+  const { phrase } = inviteWording(invite)
+  return inviteNotice('invitation', () =>
+    notificationRepository.createNotification({
+      recipientPersonId: invite.inviteePersonId,
+      type: 'speaker_invite',
+      title: `Invitation from ${invite.ecclesia}`,
+      body: `${invite.ecclesia} invites you to ${phrase}. Choose a date that suits you.`,
+      actionUrl: `/invite/${encodeURIComponent(invite.inviteId)}`,
+      sourceId: invite.inviteId,
+      sourceType: INVITE_NOTIFICATION_SOURCE,
+    })
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -698,6 +732,7 @@ export async function createInvite(
 
   if (input.send !== false) {
     await afterCommitEmail('invitation', inviteId, input.inviter, () => sendInvitationEmail(invite))
+    await notifyInvitee(invite)
   }
   return { ok: true, invite }
 }
@@ -810,6 +845,10 @@ export async function acceptInvite(inviteId: string, date: string, actor: Actor)
 
 async function notifyAccepted(invite: SpeakerInviteRecord, actor: Actor, shortNotice?: ShortNotice[]) {
   const details = acceptedDetails(invite)!
+  // Answered: the invitation notice no longer waits on them.
+  await inviteNotice('accepted', () =>
+    notificationRepository.markSourceRead(invite.inviteePersonId, INVITE_NOTIFICATION_SOURCE, invite.inviteId)
+  )
   const mine = shortNotice?.find((n) => n.date === details.date)
   await afterCommitEmail('confirmation', invite.inviteId, actor, () =>
     sendConfirmationEmail(invite, details, { reason: 'accepted', ...(mine ? { shortNotice: mine } : {}) })
@@ -970,6 +1009,12 @@ async function cancel(
     throw err
   }
 
+  // A cancelled invitation leaves nothing to act on: its notice goes.
+  if (invite.inviteePersonId) {
+    await inviteNotice('cancelled', () =>
+      notificationRepository.deleteBySource(invite.inviteePersonId, INVITE_NOTIFICATION_SOURCE, inviteId)
+    )
+  }
   if (details) {
     await afterCommitEmail('cancellation', inviteId, actor, () => sendCancellationEmail(updated, details))
   }

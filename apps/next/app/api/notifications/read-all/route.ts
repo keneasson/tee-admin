@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { auth } from '../../../../utils/auth'
+import { sessionPersonId } from '../../../../utils/notifications/session-person'
 import { notificationRepository } from '@my/app/provider/dynamodb/repositories/notification-repository'
 
 /**
@@ -7,16 +7,16 @@ import { notificationRepository } from '@my/app/provider/dynamodb/repositories/n
  */
 export async function POST() {
   try {
-    const session = await auth()
+    const personId = await sessionPersonId()
 
-    if (!session?.user?.email) {
+    if (!personId) {
       return NextResponse.json(
         { error: 'Authentication required' },
         { status: 401 }
       )
     }
 
-    const count = await notificationRepository.markAllAsRead(session.user.email)
+    const count = await notificationRepository.markAllAsRead(personId)
 
     return NextResponse.json({ success: true, markedRead: count })
   } catch (error) {

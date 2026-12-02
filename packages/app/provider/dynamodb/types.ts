@@ -872,17 +872,19 @@ export type NotificationType =
   | 'contact_request'
   | 'edit_request'
   | 'rb_nomination'
+  | 'speaker_invite'
   | 'system'
 
 export type NotificationStatus = 'unread' | 'read'
 
 // Notification Record - Stored in tee-admin table
-// pkey: USER#{recipientEmail}, skey: NOTIFICATION#{notificationId}
+// pkey: NOTIFICATIONS#{personId}, skey: NOTIFICATION#{notificationId}
+// Notifications belong to the PERSON, never an email address (owner, 2026-12-01).
 export interface NotificationRecord extends BaseRecord {
-  pkey: string              // USER#{recipientEmail}
+  pkey: string              // NOTIFICATIONS#{personId}
   skey: string              // NOTIFICATION#{notificationId}
   notificationId: string    // {Date.now()}-{random7}
-  recipientEmail: string
+  recipientPersonId: string
   type: NotificationType
   status: NotificationStatus
   title: string
@@ -902,7 +904,7 @@ export type NotificationQueryResult = {
 }
 
 export function isNotificationRecord(record: any): record is NotificationRecord {
-  return record && record.pkey && record.pkey.startsWith('USER#') && record.skey?.startsWith('NOTIFICATION#')
+  return record && record.pkey && record.pkey.startsWith('NOTIFICATIONS#') && record.skey?.startsWith('NOTIFICATION#')
 }
 
 // ===== ORGANIZATION SYSTEM =====

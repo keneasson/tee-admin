@@ -156,6 +156,13 @@ vi.mock('@my/app/provider/dynamodb/repositories/privacy-repository', () => ({
 
 vi.mock('@/utils/dynamodb/locations', () => ({ getEcclesiaByName: async () => null }))
 
+const notes = vi.hoisted(() => ({
+  createNotification: vi.fn(async (n: any) => n),
+  markSourceRead: vi.fn(async () => 1),
+  deleteBySource: vi.fn(async () => 1),
+}))
+vi.mock('@my/app/provider/dynamodb/repositories/notification-repository', () => ({ notificationRepository: notes }))
+
 vi.mock('@/utils/email/speaker-invite-emails', () => ({
   sendInvitationEmail: vi.fn(async () => undefined),
   sendConfirmationEmail: vi.fn(async () => undefined),
@@ -1068,5 +1075,52 @@ describe('lecture (criterion 10): manual dates, booking on the invite only, no s
     const cancelled = await cancelByInvitee(inv.inviteId, as('p-a'))
     expect(cancelled.ok).toBe(true)
     expect(emails.sendCancellationEmail).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the invitee is notified in the app, as a person (owner, 2026-12-01)', () => {
+  beforeEach(() => memorialRow('2026-11-15'))
+
+  it('sending an invitation notifies the invitee person, linking to the invitation', async () => {
+    const inv = await invite('p-a', ['2026-11-15'])
+    expect(notes.createNotification).toHaveBeenCalledTimes(1)
+    expect(notes.createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientPersonId: 'p-a',
+        type: 'speaker_invite',
+        title: `Invitation from ${ECC}`,
+        actionUrl: `/invite/${inv.inviteId}`,
+        sourceType: 'speaker_invite',
+        sourceId: inv.inviteId,
+      })
+    )
+    expect(JSON.stringify(notes.createNotification.mock.calls[0][0])).not.toContain('@')
+  })
+
+  it('a test send notifies no one', async () => {
+    const r = await sendTestInvitation(
+      { ecclesia: ECC, type: 'memorial', inviter: RB, invitee: { personId: 'p-a' }, dates: [{ date: '2026-11-15' }] },
+      'rb@example.test'
+    )
+    expect(r.ok).toBe(true)
+    expect(notes.createNotification).not.toHaveBeenCalled()
+  })
+
+  it('accepting marks the notice read', async () => {
+    const inv = await invite('p-a', ['2026-11-15'])
+    expect((await acceptInvite(inv.inviteId, '2026-11-15', as('p-a'))).ok).toBe(true)
+    expect(notes.markSourceRead).toHaveBeenCalledWith('p-a', 'speaker_invite', inv.inviteId)
+  })
+
+  it('cancelling removes the notice', async () => {
+    const inv = await invite('p-a', ['2026-11-15'])
+    expect((await cancelByInvitee(inv.inviteId, as('p-a'))).ok).toBe(true)
+    expect(notes.deleteBySource).toHaveBeenCalledWith('p-a', 'speaker_invite', inv.inviteId)
+  })
+
+  it('a failed notification never fails the invitation', async () => {
+    notes.createNotification.mockRejectedValueOnce(new Error('dynamo down'))
+    const inv = await invite('p-a', ['2026-11-15'])
+    expect(inv.status).toBe('sent')
   })
 })
