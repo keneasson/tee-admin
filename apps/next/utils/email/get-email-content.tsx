@@ -30,8 +30,6 @@ import { StudyWeekendContent } from 'email-builder/components/StudyWeekendConten
 import { getEventById } from '@my/app/services/event-service'
 import { listNewsItems } from '@my/app/services/news-service'
 import { generateEcclesiaUpdateUrl } from './ecclesia-token'
-import { EventDurationCalculator } from '@my/app/utils/newsletter/event-duration'
-import { EVENT_DURATION_RULES } from '@my/app/utils/newsletter/event-display-rules'
 import { syncYouTubeUrlsForEmail } from '../youtube-sync-helper'
 import { resolveServiceTime } from '@my/app/config/service-time-resolver'
 import { getEcclesiaByName } from '../dynamodb/locations'
@@ -43,6 +41,7 @@ import { meetingRepository } from '@my/app/provider/dynamodb/repositories/meetin
 import MeetingEmail from 'email-builder/emails/MeetingEmail'
 import { meetingRecordToEmailProps } from './meeting-email-helpers'
 import { getNewsletterNativePosts } from './get-newsletter-posts'
+import { fetchNewsletterEvents } from './newsletter-events'
 import { siteUrl } from '@my/app/config/tenants'
 
 // Event display duration rules live in event-display-rules.ts (shared with the
@@ -77,47 +76,8 @@ function mergeSundayEvents(events: ProgramTypes[]): SundayEvents[] {
 }
 
 // Data fetching functions for newsletter - call functions directly, not APIs
-async function fetchEvents(): Promise<Event[]> {
-  try {
-    // Import the actual function that the /api/events/public route uses
-    const { getPublishedEvents } = await import('@my/app/services/event-service')
-    const events = await getPublishedEvents()
-
-    // Apply EventDurationCalculator filtering (same rules as web UI)
-    const currentDate = new Date()
-    const filteredEvents = events.filter((event: Event) => {
-      const rule = EVENT_DURATION_RULES[event.type]
-      if (!rule) {
-        console.warn(`[Newsletter Email] No duration rule for event type: ${event.type}`)
-        return true // Include if no rule defined
-      }
-
-      const context = {
-        event,
-        rule,
-        currentDate,
-        firstIncludedDate: (event as any).newsletter?.firstIncludedDate
-          ? new Date((event as any).newsletter.firstIncludedDate)
-          : undefined
-      }
-
-      const result = EventDurationCalculator.shouldIncludeEvent(context)
-
-      console.log(`[Newsletter Email] Event "${event.title}" (${event.type}):`, {
-        shouldInclude: result.shouldInclude,
-        reason: result.reason,
-      })
-
-      return result.shouldInclude
-    })
-
-    console.log(`[Newsletter Email] Filtered ${events.length} events down to ${filteredEvents.length}`)
-    return filteredEvents
-  } catch (error) {
-    console.error('Failed to fetch events for newsletter:', error)
-    return []
-  }
-}
+// Shared with the Sunday announcements doc (#376).
+const fetchEvents = fetchNewsletterEvents
 
 async function fetchBibleReadings(): Promise<any[]> {
   try {

@@ -12,6 +12,7 @@ import { Button, Heading } from '@my/ui'
 import { ArrowLeft } from '@tamagui/lucide-icons'
 import type { ClosureChange } from '@my/ui/src/directory/ecclesia-danger-zone'
 import { MergeEcclesiaDialog } from '@/features/ecclesia-merge/merge-ecclesia-dialog'
+import { AnnouncementsDocCard } from '@/features/sunday-announcements/announcements-doc-card'
 
 export default function DirectoryEcclesiaDetailPage() {
   const params = useParams()
@@ -380,6 +381,9 @@ export default function DirectoryEcclesiaDetailPage() {
         nearbyLoading={nearbyLoading}
         onEcclesiaClick={(name) => router.push(`/directory/ecclesias/${encodeURIComponent(name)}`)}
       />
+
+      {/* Sunday announcements doc (#376): only those who can edit this ecclesia */}
+      {canEdit ? <AnnouncementsDocCard ecclesiaName={ecclesia.name} /> : null}
 
       {/* Merge into another ecclesia */}
       <MergeEcclesiaDialog
