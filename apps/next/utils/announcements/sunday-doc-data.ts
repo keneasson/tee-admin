@@ -38,11 +38,16 @@ export function hasSyncedSchedule(ecclesia: string): boolean {
 const eventOwner = (e: Event) =>
   (e as any).ownerEcclesia || (typeof (e as any).hostingEcclesia === 'object' ? (e as any).hostingEcclesia?.name : (e as any).hostingEcclesia) || HOME_ECCLESIA.canonicalName
 
-function eventNotice(e: Event): SundayDocNotice {
+/**
+ * A past date is left out: a recurring series (e.g. a weekly class) keeps the
+ * date it STARTED, and "Wednesday, October 8, 2025" would read as a mistake.
+ */
+export function eventNotice(e: Event, today: string = new Date().toISOString().slice(0, 10)): SundayDocNotice {
   const where = (e as any).location?.name || (e as any).location?.placeName || ''
   let when = ''
   try {
-    when = longDate(extractEventDate(e))
+    const date = extractEventDate(e).slice(0, 10)
+    when = date >= today ? longDate(date) : ''
   } catch {
     when = ''
   }
@@ -62,7 +67,7 @@ export async function gatherNotices(ecclesia: string): Promise<SundayDocNotice[]
     .filter((n) => isSameEcclesia(n.ecclesiaId || HOME_ECCLESIA.canonicalName, ecclesia))
     .filter((n) => !n.publishedAt || new Date(n.publishedAt).getTime() <= now)
     .map((n) => ({ title: n.title, text: n.body }))
-  const eventNotices = events.filter((e) => isSameEcclesia(eventOwner(e), ecclesia)).map(eventNotice)
+  const eventNotices = events.filter((e) => isSameEcclesia(eventOwner(e), ecclesia)).map((e) => eventNotice(e))
   return [...newsNotices, ...eventNotices]
 }
 
