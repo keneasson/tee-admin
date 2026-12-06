@@ -105,7 +105,7 @@ function sortDate(lifecycle: Post['lifecycle'] | undefined, createdAt: string): 
  * post-reducer.ts) so server- and client-minted block ids are
  * indistinguishable — duplicated here (rather than imported) so this
  * server-side repository stays free of a `packages/ui` dependency
- * (CLAUDE.md cross-platform layering: shared data code never reaches into UI).
+ * (AGENTS.md cross-platform layering: shared data code never reaches into UI).
  */
 function mintBlockId(prefix = 'blk'): string {
   const rand = Math.random().toString(36).slice(2, 10)

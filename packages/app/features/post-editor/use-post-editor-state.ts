@@ -12,7 +12,7 @@
  *
  * Cross-platform: React + the shared data provider only — no next/navigation,
  * no next-auth, no DOM. Auth (`authorId`, `enabled`) is passed IN by the
- * platform, per the package rules in CLAUDE.md.
+ * platform, per the package rules in AGENTS.md.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'

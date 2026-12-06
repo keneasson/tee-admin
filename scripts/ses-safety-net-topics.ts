@@ -12,7 +12,7 @@
  *
  * WHY IT IS DANGEROUS
  *  `update-contact-list` REPLACES the topic list and WIPES every contact's
- *  TopicPreferences (CLAUDE.md; it zeroed the list on 2026-07-04). That is
+ *  TopicPreferences (AGENTS.md; it zeroed the list on 2026-07-04). That is
  *  intended here — subscriptions now live in the registry — but only after
  *  every list sends from the registry and a full backup exists.
  *

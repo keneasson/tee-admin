@@ -51,7 +51,7 @@ import type { Block, OccasionTag, Post, Visibility } from '@my/app/types/post'
 // Deep import, NOT the '@my/app/features/post-editor' barrel: that barrel also
 // exports the screens, which import '@my/ui' — going through it would make
 // packages/ui depend on packages/app depend on packages/ui. packages/ui always
-// reaches into @my/app by module path (CLAUDE.md, "Avoiding Circular Dependencies").
+// reaches into @my/app by module path (AGENTS.md, "Avoiding Circular Dependencies").
 import {
   gatePiiProse,
   occasionIsPiiBearing,
