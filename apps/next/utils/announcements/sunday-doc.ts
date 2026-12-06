@@ -5,6 +5,7 @@
  * only writes what it is given: it never decides wording. The layout follows
  * the docs the editors have been making by hand:
  *
+ *   We welcome [visitors …]   (a reminder: the editor fills it in, or deletes it)
  *   All our announcements are subject to the will of God.
  *   **Sunday, December 6, 2026**
  *   Sunday School at 9:30am / Refreshments provided by: …
@@ -88,6 +89,14 @@ export interface SundayDocInput {
 }
 
 export const OPENING_LINE = 'All our announcements are subject to the will of God.'
+
+/**
+ * Visitors (those who aren't regular members) are welcomed first, by name and
+ * home ecclesia. tee-admin doesn't know who will come, so the doc carries a
+ * reminder for the editor to fill in on the morning, or delete.
+ */
+export const VISITORS_PLACEHOLDER =
+  "We welcome [visitors' names and where they're from: fill in, or delete this line if there are none]."
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec']
 
@@ -245,7 +254,7 @@ export function buildSundayDoc(input: SundayDocInput): SundayDoc {
   if (!isIsoDate(sunday) || !isSunday(sunday)) throw new Error(`Not a Sunday: ${sunday}`)
   const nextSunday = addDays(sunday, 7)
 
-  const paragraphs: SundayDocParagraph[] = [normal(OPENING_LINE), BLANK]
+  const paragraphs: SundayDocParagraph[] = [normal(VISITORS_PLACEHOLDER), BLANK, normal(OPENING_LINE), BLANK]
 
   if (input.program) {
     const program = input.program

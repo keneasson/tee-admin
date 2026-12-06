@@ -5,6 +5,7 @@ import {
   isSunday,
   OPENING_LINE,
   sundayDocTitle,
+  VISITORS_PLACEHOLDER,
   type SundayDocInput,
   type SundayDocProgramItem,
 } from '@/utils/announcements/sunday-doc'
@@ -88,6 +89,8 @@ describe('title and dates', () => {
 describe('a normal week', () => {
   it('lays out this Sunday, Wednesday and next Sunday like the hand-made docs', () => {
     expect(render(WEEK)).toEqual([
+      VISITORS_PLACEHOLDER,
+      '',
       OPENING_LINE,
       '',
       '**Sunday, December 6, 2026**',
@@ -205,9 +208,14 @@ describe('notices and ecclesias without a schedule', () => {
     expect(build(WEEK, [{ title: 'A' }]).paragraphs.at(-1)).toEqual({ style: 'bold', text: 'A' })
   })
 
+  it('opens with a visitors reminder for the editor to fill in or delete', () => {
+    expect(render(WEEK).slice(0, 3)).toEqual([VISITORS_PLACEHOLDER, '', OPENING_LINE])
+    expect(VISITORS_PLACEHOLDER).toMatch(/^We welcome \[.*delete.*\]\.$/)
+  })
+
   it('no synced schedule: only the opening line and the notices', () => {
-    expect(render(null, [{ title: 'Notice', text: 'Text' }])).toEqual([OPENING_LINE, '', '**Notice**', 'Text'])
-    expect(render(null)).toEqual([OPENING_LINE])
+    expect(render(null, [{ title: 'Notice', text: 'Text' }])).toEqual([VISITORS_PLACEHOLDER, '', OPENING_LINE, '', '**Notice**', 'Text'])
+    expect(render(null)).toEqual([VISITORS_PLACEHOLDER, '', OPENING_LINE])
   })
 })
 
