@@ -70,4 +70,4 @@ The 2026-10-17 read-only audit found 17 people who exist only in legacy rows, 33
 - Epic #270. Background: #267, #20, #129, #238, #77, #78, #268
 - `docs/legacy-people-retirement-plan.md`: store and code inventory, phased plan, risks and verification
 - ADR-0001 (tenancy) and ADR-0005 (smart-component contract): both assume one person object
-- CLAUDE.md: "NEVER source people data from DIRECTORY#MEMBERS or Google Sheets"
+- AGENTS.md: "NEVER source people data from DIRECTORY#MEMBERS or Google Sheets"

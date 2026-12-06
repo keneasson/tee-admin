@@ -2,6 +2,6 @@
 export const inputTemplate = { ContactListName: 'TEEAdmin' }
 
 // No topic readers or writers here (R5). `update-contact-list` REPLACES the
-// topic list and wipes every contact's TopicPreferences (CLAUDE.md); the only
+// topic list and wipes every contact's TopicPreferences (AGENTS.md); the only
 // code that edits topics is the owner-run scripts/ses-safety-net-topics.ts,
 // after a full backup.

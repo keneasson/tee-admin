@@ -24,7 +24,7 @@ through an alias. There is no seam at which brand decisions can be made once:
 
 **2. Route files accumulate behaviour that is not web-specific.**
 Of 67 `page.tsx` files, only 29 are under 40 lines. The documented pattern
-(CLAUDE.md, "Migration Pattern") — a route mounts a screen from
+(AGENTS.md, "Migration Pattern") — a route mounts a screen from
 `@my/app/features/` and passes platform state down — is followed where it was
 applied: `(public)/events/page.tsx` is 16 lines. But
 `admin/(admin-plus)/posts/[id]/page.tsx` had grown to 217 lines holding a
@@ -51,7 +51,7 @@ advisory.
    screen. Target: under ~40 lines.
 2. **Screens live in `packages/app/features/<feature>/`.** They receive auth
    state and navigation as props (never `next-auth` / `next/navigation` imports),
-   per the existing package rules in CLAUDE.md.
+   per the existing package rules in AGENTS.md.
 3. **Platform-agnostic rules live in `packages/app`.** If a module does not
    import a platform API, it belongs in a package — not in `apps/*`. Knowledge
    about the domain (what an occasion means, when prose is PII) is declared
@@ -103,7 +103,7 @@ No lint rule enforces (1) or (5) yet; today they are review-enforced.
 
 - Epic #131 (Consolidated CMS), issue #204 (doc-editor wiring keystone), PR #207.
 - `docs/UNIFIED_POST_MODEL_DESIGN.md`, `docs/cms-rework-design.md` (#202).
-- CLAUDE.md — "Cross-Platform Development & Package Architecture Rules".
+- AGENTS.md — "Cross-Platform Development & Package Architecture Rules".
 - Reference implementation: `packages/app/features/post-editor/` (screen + state
   machine + rules), `packages/ui/src/post-editor/post-doc-chrome.tsx` (slot),
   `apps/next/app/admin/(admin-plus)/posts/[id]/page.tsx` (mount point).

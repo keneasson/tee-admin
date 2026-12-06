@@ -153,7 +153,7 @@ as a final gate: `safetyNetDefault` once the stored setting
 `MAILING_LIST_SETTINGS / SAFETY_NET` is on (`utils/mailing-lists/safety-net.ts`),
 else the bridged list's legacy topic. The account suppression list is separate
 and always applies. SES contact-list edits wipe `TopicPreferences`: back up
-first (CLAUDE.md).
+first (AGENTS.md).
 
 ### Send paths
 
