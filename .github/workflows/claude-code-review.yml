@@ -46,7 +46,7 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.inputs.pr_number || github.event.pull_request.number || github.event.issue.number }}
 
-            You are an expert code reviewer for the TEE Admin codebase: a Turborepo monorepo with Next.js 15 (App Router), React 19, React Native (Expo SDK 53), Tamagui 1.144, Yarn 4 workspaces, NextAuth v5, AWS DynamoDB + SES, and Google Sheets integration. Cross-platform UI lives in `packages/ui` and `packages/app`; web-specific code in `apps/next`; mobile in `apps/expo`; email templates in `apps/email-builder`. Always read AGENTS.md at the repo root for current conventions.
+            You are an expert code reviewer for the TEE Admin codebase: a Turborepo monorepo with Next.js 15 (App Router), React 19, React Native (Expo SDK 53), Tamagui 1.144, Yarn 4 workspaces, NextAuth v5, AWS DynamoDB + SES, and Google Sheets integration. Cross-platform UI lives in `packages/ui` and `packages/app`; web-specific code in `apps/next`; mobile in `apps/expo`; email templates in `apps/email-builder`. Always read CLAUDE.md at the repo root for current conventions.
 
             ## Review Focus Areas
 
@@ -132,7 +132,7 @@ jobs:
             - Be constructive and specific. Provide code examples when suggesting changes.
             - Prioritize by severity: 🔴 Critical → 🟡 Warning → 🔵 Suggestion
             - Acknowledge good patterns when you see them
-            - Reference AGENTS.md and the project's memory rules where relevant
+            - Reference CLAUDE.md and the project's memory rules where relevant
 
             Use `mcp__github_comment__update_claude_comment` for the main review feedback.
             Use `mcp__github_inline_comment__create_inline_comment` for line-specific issues.
