@@ -11,6 +11,12 @@ Changes in this file flag code modifications that require **matching manual upda
 
 ## Pending
 
+### Google Apps Script — Sunday announcements doc (#376)
+- **Date**: 2026-12-06
+- **Branch**: `feat/sunday-announcements-doc`
+- **Code change**: `GET /api/announcements/sunday-doc` (Bearer = the ecclesia's announcements key) returns that Sunday's announcements as paragraphs; the ecclesia's directory page (`/directory/ecclesias/{name}`) has a "Sunday announcements doc" card for those who can edit the ecclesia (folder name, optional folder link, make a key, copy the script). The script's only copy is `apps/next/utils/announcements/apps-script.ts`.
+- **External action**: the editor (for Toronto East, the owner) pastes the script into a new project at script.google.com in the Google account whose Drive holds the docs, runs `setup` once and allows access. It makes this Sunday's doc right away in the folder ("TEE announcements" by default, made at the top of My Drive if missing), then one every Sunday at 6am Toronto. **A change to the script only reaches an editor when they paste the new version**; a change to the API's answer shape must stay compatible with scripts already pasted.
+
 ### Vercel — builds only for main and staging; deployments pruned to one rollback
 - **Date**: 2026-12-01
 - **Branch**: `chore/prune-vercel-deployments`

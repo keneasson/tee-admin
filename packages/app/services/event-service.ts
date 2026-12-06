@@ -26,7 +26,7 @@ const extractHostingEcclesia = (event: Event): string => {
   return he.name || 'Unknown Ecclesia'
 }
 
-const extractEventDate = (event: Event): string => {
+export const extractEventDate = (event: Event): string => {
   let date: Date
 
   switch (event.type) {
