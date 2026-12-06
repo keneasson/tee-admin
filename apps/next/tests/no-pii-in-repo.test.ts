@@ -1,6 +1,6 @@
 /**
  * This repo is public. Personal information (real names, emails, phone
- * numbers, street addresses) must never be committed — see CLAUDE.md,
+ * numbers, street addresses) must never be committed — see AGENTS.md,
  * "Personal information never goes in the repo".
  *
  * This guard scans every tracked text file for an address at a personal mail

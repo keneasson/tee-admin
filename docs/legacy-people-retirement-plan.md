@@ -73,7 +73,7 @@ Done in this order, one PR each, as soon as possible. Sites that R8 deletes (leg
 | A1 | **Access-pattern registry + enforcement.** One file lists every pattern: name, index, key templates, the one writer. Repositories call patterns by name. A test fails on any Scan or raw index name outside the registry (scripts and named crons on an allowlist). Every one-page Scan on a request path becomes a key read or a pattern Query, adding a sparse entry where none exists. The meetings index name is fixed. | The test passes with an empty request-path allowlist. |
 | A2 | **Admin page guards.** One server-side role check per admin route group (`(admin-plus)`, `(owner)`), so no admin page renders for a non-admin. | 12 unguarded admin pages are guarded; a test covers each group. |
 | A3 | **Dead code.** Delete routes and pages nothing calls, duplicate pages (two email testers, two list pages), Pages Router leftovers, `.bak` files, `pages-backup/`, `nextjs15-react19-nextauth-test/`. | The list in the review is gone; build and tests pass. |
-| A4 | **`docs/ARCHITECTURE.md` rewritten** from the code, including the EventBridge schedules that run the sends (`tee-email-cron` 5 min, `tee-email-queue-processor` hourly, `tee-exhorter-heads-up` Sat 14:00 UTC), which are not defined in the repo, and the access-pattern registry. CLAUDE.md's "Vercel cron" section corrected. | Reviewed by the owner. |
+| A4 | **`docs/ARCHITECTURE.md` rewritten** from the code, including the EventBridge schedules that run the sends (`tee-email-cron` 5 min, `tee-email-queue-processor` hourly, `tee-exhorter-heads-up` Sat 14:00 UTC), which are not defined in the repo, and the access-pattern registry. AGENTS.md's "Vercel cron" section corrected. | Reviewed by the owner. |
 
 ## 0.3 Out of scope ("Not now")
 
@@ -338,7 +338,7 @@ Delete the Directory Email Sync screen and routes, `pages/api/contact`, `/api/di
 2. Delete the `DIRECTORY#MEMBERS` rows, the legacy `USER#` people items, the subscriber JSON/CSV files (with a history purge, #78), and the duplicate-case SES contacts.
 3. Rebuild SES from PersonRecords.
 
-Remember the CLAUDE.md warning: contact-list edits are destructive, so back up first.
+Remember the AGENTS.md warning: contact-list edits are destructive, so back up first.
 
 **Verify:** a scan shows 0 legacy items. A re-run of the audit shows only PersonRecords and derived projections.
 
@@ -393,7 +393,7 @@ Each is replaced by an id reference.
 
 ## 7. Access patterns (single `tee-admin` table)
 
-**Current table.** On-demand billing. Four GSIs (`gsi1`–`gsi4`), **all `ProjectionType: ALL`**. Keys are `pkey`/`skey`, kept for compatibility (CLAUDE.md).
+**Current table.** On-demand billing. Four GSIs (`gsi1`–`gsi4`), **all `ProjectionType: ALL`**. Keys are `pkey`/`skey`, kept for compatibility (AGENTS.md).
 
 **Rules:**
 - No Scan on any request path. Crons may Scan only when a pattern below does not cover them, and must say so.
@@ -450,7 +450,7 @@ A projection is rebuilt from its source object and is **never written independen
 | ECCLESIA directory entry (pattern 9), ECCLESIA_ID# alias | ECCLESIA item | `locations.ts` create/update (to become an ecclesia repository) | from ECCLESIA items |
 | OFFICE# references (both directions) | the owner's or RB's office assignment | `rb-service` (and a future office service) | from the ECCLESIA side |
 | ECCLESIA `recordingBrotherName/Email` (until deleted) | OFFICE# + Person | `rb-service` only. `admin/ecclesias/route.ts:118-119` must stop writing them. | from OFFICE# |
-| SES `TEEAdmin` contacts and topics | PersonRecord EMAIL# + `SUB#` subscriptions | the `cron/sync-ses-contacts` projection (plus a synchronous push after a preference write) | full rebuild from pattern 5, **after a backup** (CLAUDE.md SES warning) |
+| SES `TEEAdmin` contacts and topics | PersonRecord EMAIL# + `SUB#` subscriptions | the `cron/sync-ses-contacts` projection (plus a synchronous push after a preference write) | full rebuild from pattern 5, **after a backup** (AGENTS.md SES warning) |
 | `/api/people` cache | pattern 4 | in-memory cache filled by the people route | invalidated by **`personRepository` writes**, not per route. Moving `invalidatePeopleCache` (`apps/next/app/api/people/cache.ts:39`) behind the repository closes the class of bug in #238. |
 | `SEND#…/RECIPIENT#…`, `EXHORTER_HEADSUP#` | send events | the send path | an event log. Never read back as a people source. |
 

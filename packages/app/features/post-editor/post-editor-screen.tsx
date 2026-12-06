@@ -7,7 +7,7 @@
  * This is the screen the route file used to BE. It owns the gates, the header,
  * the save indicator, the editor-mode toggle and the editor itself; the platform
  * hands it auth state, navigation callbacks and a document canvas, exactly the
- * prop-down contract CLAUDE.md requires of shared packages. The Next.js route is
+ * prop-down contract AGENTS.md requires of shared packages. The Next.js route is
  * now a mount point, and an Expo screen can reuse this file verbatim.
  *
  * ONE editor for CREATE and EDIT (the one-editor principle): `routeId === 'new'`
