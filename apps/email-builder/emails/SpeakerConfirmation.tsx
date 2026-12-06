@@ -23,6 +23,9 @@ import {
  * The calendar URLs are built server-side and passed in. SERVER-SAFE.
  */
 
+/** After a confirmation or a date change: the coordinator will follow up. */
+export const SPEAKER_FOLLOW_UP_LINE = "We'll be in touch closer to the date."
+
 export type SpeakerConfirmationVariant = 'confirmed' | 'changed' | 'cancelled'
 
 /**
@@ -181,6 +184,7 @@ const SpeakerConfirmation = ({
         <Container style={{ ...container, marginTop: '24px' }} className="container">
           <Text style={defaultText}>{greetingFor(speakerName, greetingTitle)}</Text>
           <Text style={defaultText}>{lead}</Text>
+          {cancelled ? null : <Text style={defaultText}>{SPEAKER_FOLLOW_UP_LINE}</Text>}
           {shortNotice ? (
             <Section style={callout}>
               <Text style={{ ...defaultText, fontWeight: 'bold', margin: '0' }}>
