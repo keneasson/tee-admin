@@ -8,12 +8,17 @@ import { google } from 'googleapis'
  * `openid email` so the card can say which Google account is connected.
  *
  * Uses the app's existing Google OAuth client (GOOGLE_CLIENT_ID/SECRET, the
- * one sign-in and YouTube use). Its redirect URI list and enabled APIs are an
- * external change: see EXTERNAL_CHANGES.md.
+ * one sign-in uses). The only Google-side setup is turning on the Drive API in
+ * that client's project: see EXTERNAL_CHANGES.md.
  */
 
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file', 'openid', 'email']
-export const CALLBACK_PATH = '/api/announcements/drive/callback'
+/**
+ * Google returns to the sign-in callback, which is already an accepted return
+ * address on every site; the auth route passes Connect returns on to
+ * `drive-callback.ts`. So no extra redirect URIs to register.
+ */
+export const CALLBACK_PATH = '/api/auth/callback/google'
 
 const DOC_MIME = 'application/vnd.google-apps.document'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'

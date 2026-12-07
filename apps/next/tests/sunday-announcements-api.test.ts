@@ -57,7 +57,10 @@ vi.mock('@aws-sdk/lib-dynamodb', () => {
 // Real requests/responses: redirects, cookies and nextUrl are part of what's tested.
 vi.mock('next/server', async () => await vi.importActual('next/server'))
 vi.mock('@aws-sdk/client-dynamodb', () => ({ DynamoDBClient: vi.fn() }))
-vi.mock('@/utils/auth', () => ({ auth: async () => h.session }))
+vi.mock('@/utils/auth', () => ({
+  auth: async () => h.session,
+  handlers: { GET: async () => new Response('nextauth sign-in'), POST: async () => new Response('nextauth') },
+}))
 vi.mock('@/utils/ecclesia-permissions', () => ({ checkEcclesiaEditPermission: async () => h.canEdit }))
 vi.mock('@/utils/dynamodb/locations', () => ({
   getEcclesiaByName: async (name: string) =>
@@ -77,10 +80,10 @@ vi.mock('@/utils/email/sesClient', () => ({
 vi.mock('@/utils/announcements/drive', async () => {
   class DriveDisconnectedError extends Error {}
   return {
-    CALLBACK_PATH: '/api/announcements/drive/callback',
+    CALLBACK_PATH: '/api/auth/callback/google',
     DriveDisconnectedError,
     driveConsentUrl: (origin: string, state: string) =>
-      `https://accounts.google.test/o/oauth2/auth?redirect_uri=${encodeURIComponent(origin + '/api/announcements/drive/callback')}&state=${encodeURIComponent(state)}`,
+      `https://accounts.google.test/o/oauth2/auth?redirect_uri=${encodeURIComponent(origin + '/api/auth/callback/google')}&state=${encodeURIComponent(state)}`,
     exchangeCode: async () => ({ ...h.exchanged }),
     revokeToken: async (t: string) => {
       h.revoked.push(t)
@@ -103,7 +106,7 @@ vi.mock('@/utils/announcements/drive', async () => {
 
 import { GET as settingGET, PUT as settingPUT, POST as settingPOST, DELETE as settingDELETE } from '@/app/api/ecclesia/[name]/announcements-doc/route'
 import { GET as connectGET } from '@/app/api/ecclesia/[name]/announcements-doc/connect/route'
-import { GET as callbackGET } from '@/app/api/announcements/drive/callback/route'
+import { GET as callbackGET } from '@/app/api/auth/[...nextauth]/route'
 import { GET as cronGET } from '@/app/api/cron/sunday-announcements/route'
 import { announcementsDocRepository, announcementsDocPk } from '@my/app/provider/dynamodb/repositories/announcements-doc-repository'
 import { runSundayJob } from '@/utils/announcements/run'
@@ -130,7 +133,7 @@ async function connect(ecclesia = HOME) {
   const google = new URL(start.headers.get('location')!)
   const state = google.searchParams.get('state')!
   const nonce = start.cookies.get(CONNECT_COOKIE)!.value
-  return callbackGET(req(`${ORIGIN}/api/announcements/drive/callback?code=abc&state=${encodeURIComponent(state)}`, { cookie: `${CONNECT_COOKIE}=${nonce}` }))
+  return callbackGET(req(`${ORIGIN}/api/auth/callback/google?code=abc&state=${encodeURIComponent(state)}`, { cookie: `${CONNECT_COOKIE}=${nonce}` }))
 }
 const outcome = (res: Response) => new URL(res.headers.get('location')!).searchParams.get('announcements')
 
@@ -174,7 +177,7 @@ describe('connecting Google Drive', () => {
   it('sends the person to Google with this site’s callback and a signed state', async () => {
     const res = await connectGET(req(`${ORIGIN}/x`), params(HOME))
     const url = new URL(res.headers.get('location')!)
-    expect(url.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/announcements/drive/callback`)
+    expect(url.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/callback/google`)
     const state = verifyState(url.searchParams.get('state'))
     expect(state).toMatchObject({ ecclesia: HOME, email: 'rb@example.test' })
     expect(res.cookies.get(CONNECT_COOKIE)?.value).toBe(state!.nonce)
@@ -200,10 +203,11 @@ describe('connecting Google Drive', () => {
   it('refuses a forged, expired, other-browser or other-person callback', async () => {
     const good = newConnectState(HOME, 'rb@example.test')
     const cb = (state: string, cookie?: string) =>
-      callbackGET(req(`${ORIGIN}/api/announcements/drive/callback?code=abc&state=${encodeURIComponent(state)}`, cookie ? { cookie } : {}))
+      callbackGET(req(`${ORIGIN}/api/auth/callback/google?code=abc&state=${encodeURIComponent(state)}`, cookie ? { cookie } : {}))
 
-    expect(outcome(await cb('forged.state', `${CONNECT_COOKIE}=${good.nonce}`))).toBe('expired')
-    expect(outcome(await cb(signState({ ...good, exp: Date.now() - 1 }), `${CONNECT_COOKIE}=${good.nonce}`))).toBe('expired')
+    // A forged or expired state isn't a Connect return at all: sign-in gets it, and nothing is saved.
+    expect(await (await cb('forged.state', `${CONNECT_COOKIE}=${good.nonce}`)).text()).toBe('nextauth sign-in')
+    expect(await (await cb(signState({ ...good, exp: Date.now() - 1 }), `${CONNECT_COOKIE}=${good.nonce}`)).text()).toBe('nextauth sign-in')
     expect(outcome(await cb(signState(good)))).toBe('expired') // no cookie: another browser
     h.session = { user: { email: 'someone-else@example.test', role: 'member' } }
     expect(outcome(await cb(signState(good), `${CONNECT_COOKIE}=${good.nonce}`))).toBe('expired')
@@ -213,10 +217,18 @@ describe('connecting Google Drive', () => {
     expect(settingsItem()).toBeUndefined()
   })
 
+  it('an ordinary Google sign-in still goes to sign-in, untouched', async () => {
+    const res = await callbackGET(req(`${ORIGIN}/api/auth/callback/google?code=abc&state=nextauth-own-state`))
+    expect(await res.text()).toBe('nextauth sign-in')
+    const forged = await callbackGET(req(`${ORIGIN}/api/auth/callback/google?code=abc&state=${encodeURIComponent('e30.bad-signature')}`))
+    expect(await forged.text()).toBe('nextauth sign-in')
+    expect(settingsItem()).toBeUndefined()
+  })
+
   it('cancelled on Google’s screen → nothing saved', async () => {
     const s = newConnectState(HOME, 'rb@example.test')
     const res = await callbackGET(
-      req(`${ORIGIN}/api/announcements/drive/callback?error=access_denied&state=${encodeURIComponent(signState(s))}`, { cookie: `${CONNECT_COOKIE}=${s.nonce}` })
+      req(`${ORIGIN}/api/auth/callback/google?error=access_denied&state=${encodeURIComponent(signState(s))}`, { cookie: `${CONNECT_COOKIE}=${s.nonce}` })
     )
     expect(outcome(res)).toBe('cancelled')
     expect(settingsItem()).toBeUndefined()

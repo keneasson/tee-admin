@@ -77,7 +77,7 @@ describe('Drive', () => {
     const url = driveConsentUrl('https://site.example.test/', 'state')
     expect(DRIVE_SCOPES).toEqual(['https://www.googleapis.com/auth/drive.file', 'openid', 'email'])
     expect(g.scopes.generated).toEqual(DRIVE_SCOPES)
-    expect(url).toContain(encodeURIComponent('https://site.example.test/api/announcements/drive/callback'))
+    expect(url).toContain(encodeURIComponent('https://site.example.test/api/auth/callback/google'))
     expect(url).toContain('access_type=offline')
   })
 

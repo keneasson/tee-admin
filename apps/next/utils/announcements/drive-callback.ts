@@ -3,13 +3,19 @@ import { auth } from '@/utils/auth'
 import { ROLES } from '@my/app/provider/auth/auth-roles'
 import { checkEcclesiaEditPermission } from '@/utils/ecclesia-permissions'
 import { announcementsDocRepository } from '@my/app/provider/dynamodb/repositories/announcements-doc-repository'
-import { exchangeCode, DriveDisconnectedError, CALLBACK_PATH } from '@/utils/announcements/drive'
-import { CONNECT_COOKIE, sealToken, verifyState } from '@/utils/announcements/drive-secrets'
-import { defaultFolderName } from '@/utils/announcements/settings'
-import { makeSundayDoc, thisSunday } from '@/utils/announcements/run'
+import { exchangeCode, DriveDisconnectedError, CALLBACK_PATH } from './drive'
+import { CONNECT_COOKIE, sealToken, verifyState } from './drive-secrets'
+import { defaultFolderName } from './settings'
+import { makeSundayDoc, thisSunday } from './run'
 
 /**
- * GET /api/announcements/drive/callback — Google sends the person back here (#376).
+ * Google sends the person back here after Connect (#376).
+ *
+ * The return address is the sign-in callback, `/api/auth/callback/google`,
+ * which Google already accepts on every site tee-admin runs on, so connecting
+ * needs no extra setup in Google Cloud. That route hands a request here ONLY
+ * when its `state` carries this app's signed Connect state (see
+ * `isDriveConnectCallback`); every sign-in goes to NextAuth exactly as before.
  *
  * Finishes the connection only when: the state's signature is good and fresh,
  * this browser holds its nonce, the signed-in person is the one who started it,
@@ -18,8 +24,6 @@ import { makeSundayDoc, thisSunday } from '@/utils/announcements/run'
  * it work. Always ends back on the ecclesia page with a short outcome.
  */
 
-export const dynamic = 'force-dynamic'
-
 function back(origin: string, ecclesia: string | null, outcome: string) {
   const page = ecclesia ? `/directory/ecclesias/${encodeURIComponent(ecclesia)}` : '/'
   const res = NextResponse.redirect(`${origin}${page}?announcements=${outcome}#announcements-doc`)
@@ -27,7 +31,12 @@ function back(origin: string, ecclesia: string | null, outcome: string) {
   return res
 }
 
-export async function GET(request: NextRequest) {
+/** Is this sign-in callback really a Drive Connect return? Only a validly signed, unexpired state says yes. */
+export function isDriveConnectCallback(request: NextRequest): boolean {
+  return verifyState(request.nextUrl.searchParams.get('state')) !== null
+}
+
+export async function handleDriveCallback(request: NextRequest) {
   const origin = request.nextUrl.origin
   const sp = request.nextUrl.searchParams
   const state = verifyState(sp.get('state'))
