@@ -11,11 +11,17 @@ Changes in this file flag code modifications that require **matching manual upda
 
 ## Pending
 
-### Google Apps Script — Sunday announcements doc (#376)
-- **Date**: 2026-12-06
-- **Branch**: `feat/sunday-announcements-doc`
-- **Code change**: `GET /api/announcements/sunday-doc` (Bearer = the ecclesia's announcements key) returns that Sunday's announcements as paragraphs; the ecclesia's directory page (`/directory/ecclesias/{name}`) has a "Sunday announcements doc" card for those who can edit the ecclesia (folder name, optional folder link, make a key, copy the script). The script's only copy is `apps/next/utils/announcements/apps-script.ts`.
-- **External action**: the editor (for Toronto East, the owner) pastes the script into a new project at script.google.com in the Google account whose Drive holds the docs, runs `setup` once and allows access. It makes this Sunday's doc right away in the folder ("TEE announcements" by default, made at the top of My Drive if missing), then one every Sunday at 6am Toronto. **A change to the script only reaches an editor when they paste the new version**; a change to the API's answer shape must stay compatible with scripts already pasted.
+### Google Cloud + EventBridge — Sunday announcements doc, "Connect Google Drive" (#376)
+- **Date**: 2026-12-07
+- **Branch**: `feat/announcements-drive-connect` (replaces the Apps Script + key version from `feat/sunday-announcements-doc`, which never reached production)
+- **Code change**: the ecclesia page's "Sunday announcements doc" card has **Connect Google Drive**. It uses the existing Google OAuth client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`) with scopes `drive.file` (only files tee-admin makes) + `openid email`. The refresh token is stored encrypted (AES-256-GCM, key derived from `AUTH_SECRET`; changing `AUTH_SECRET` means each ecclesia connects again). `GET|POST /api/cron/sunday-announcements` (Bearer `EMAIL_SENDER_SECRET`) makes every connected ecclesia's doc; it only acts at 6am Toronto on a Sunday. No new env vars.
+- **External action 1 — Google Cloud Console** (the project that owns the OAuth client used for sign-in):
+  1. APIs & Services → Library → enable **Google Drive API**.
+  2. Credentials → the web OAuth client → **Authorized redirect URIs**, add:
+     `https://www.tee-admin.com/api/announcements/drive/callback`, `https://tee-admin.com/api/announcements/drive/callback`, `https://staging.tee-admin.com/api/announcements/drive/callback`, `https://www.echadhub.org/api/announcements/drive/callback`, `https://echadhub.org/api/announcements/drive/callback`, `http://localhost:4000/api/announcements/drive/callback`.
+  3. OAuth consent screen → Data access → add scope `.../auth/drive.file` (non-sensitive: no Google review needed).
+- **External action 2 — AWS EventBridge**: a rule calling `GET https://www.tee-admin.com/api/cron/sunday-announcements` with `Authorization: Bearer $EMAIL_SENDER_SECRET` on `cron(0 10,11 ? * SUN *)` (one of the two is 6am Toronto in either season; the other does nothing). Same API-destination pattern as `tee-exhorter-heads-up`. Without it, docs are only made by Connect and "Make this Sunday's doc now".
+- **Leftovers to remove**: the Apps Script version stored `keyHash` on `ANNOUNCEMENTS_DOC#…/SETTINGS` and `ANNOUNCEMENTS_KEY#…/KEY` items — only for the staging test ecclesia ("Test Ecclesia (preview)"). The new code drops `keyHash` on next save; the one `ANNOUNCEMENTS_KEY#` item can be deleted.
 
 ### Vercel — builds only for main and staging; deployments pruned to one rollback
 - **Date**: 2026-12-01
