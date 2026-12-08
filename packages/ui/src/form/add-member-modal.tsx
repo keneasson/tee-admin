@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Dialog, Text } from 'tamagui'
-import { AddMemberForm } from './add-member-form'
+import { AddMemberForm, type AddMemberFormData } from './add-member-form'
 
 interface AddMemberResult {
   mode: 'direct' | 'draft'
@@ -35,12 +35,7 @@ export function AddMemberModal({
     onOpenChange?.(newOpen)
   }
 
-  const handleSave = async (data: {
-    firstName: string
-    lastName: string
-    email: string
-    ecclesia: string
-  }): Promise<boolean> => {
+  const handleSave = async (data: AddMemberFormData): Promise<boolean> => {
     setIsLoading(true)
     setResultMessage(null)
     try {

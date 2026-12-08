@@ -124,6 +124,23 @@ full value, or first name + the way to get the rest. It also obeys the
 | SMART-07 | When the author isn't the contact, the fix asks the contact to share (they decide); the post shows the floor until they agree. | 🔷 #263 |
 | SMART-08 | The emailed newsletter obeys the same rule as the web (one render for the whole list), so it never shows what the web would hide. | 🔷 #263 (recommended: yes) |
 
+## 7. Adding a person — `CONTACT-ADD`
+A person is keyed by their **person ID**, never by an email. Somebody with no
+email of their own is added without one *(owner, 2026-12-08)*: no email row is
+made, they are never mailed, and their profile says "No email address on file".
+Privacy settings are still stored under an email (until they move to the person
+ID), so a person with no email has the default ("my ecclesia") and, unable to
+sign in, can't change it; nothing is shared between such people.
+
+| ID | Scenario | Status |
+|---|---|---|
+| ADD-01 | Email is optional: name + ecclesia add the person; a phone entered on the form is saved. | ✅ `people-add-no-email.test` |
+| ADD-02 | An email, when given, must look like one and must not belong to someone else. | ✅ `people-add-no-email.test` |
+| ADD-03 | Name and ecclesia stay required; a phone too short to be one is refused. | ✅ `people-add-no-email.test` |
+| ADD-04 | Someone who can only draft can draft without an email; the phone goes with the draft and is saved on approval. | ✅ `people-add-no-email.test` |
+| ADD-05 | A `…@family.local` stand-in (the old workaround for no email) is never mailed by any send path. | ✅ `people-add-no-email.test` |
+| ADD-06 | An email added later becomes their sign-in once verified ("Make sign-in email"), or an editor sets it directly (`EDIT-04`). | ✅ existing flow |
+
 ## Open gaps (summary)
 | Issue | Scenarios |
 |---|---|

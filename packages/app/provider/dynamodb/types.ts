@@ -792,7 +792,8 @@ export interface DraftMemberRecord extends BaseRecord {
   draftId: string
   firstName: string
   lastName: string
-  email: string
+  email: string          // '' when the person has no email of their own
+  phone?: string
   ecclesia: string
   status: DraftStatus
   createdBy: string      // email of submitter
