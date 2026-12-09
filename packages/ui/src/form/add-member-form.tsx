@@ -7,11 +7,11 @@ export type AddMemberRole = 'member' | 'guest' | 'suspicious'
 export interface AddMemberFormData {
   firstName: string
   lastName: string
+  /** Optional: leave blank for somebody with no email of their own. */
   email: string
   ecclesia: string
   role: AddMemberRole
   phone?: string
-  address?: string
 }
 
 interface AddMemberFormProps {
@@ -41,7 +41,6 @@ export function AddMemberForm({
     ecclesia: defaultEcclesia || '',
     role: defaultEcclesia ? 'member' : 'guest',
     phone: '',
-    address: '',
   })
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({})
 
@@ -68,10 +67,11 @@ export function AddMemberForm({
     if (!formData.lastName.trim()) {
       newErrors.lastName = 'Last name is required'
     }
-    if (!formData.email.trim()) {
-      newErrors.email = 'Email is required'
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+    if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
       newErrors.email = 'Please enter a valid email address'
+    }
+    if (formData.phone?.trim() && formData.phone.replace(/\D/g, '').length < 7) {
+      newErrors.phone = 'Please enter a full phone number'
     }
     if (!formData.ecclesia.trim()) {
       newErrors.ecclesia = 'Ecclesia is required'
@@ -91,11 +91,10 @@ export function AddMemberForm({
       ecclesia: formData.ecclesia.trim(),
       role: formData.role,
       phone: formData.phone?.trim() || undefined,
-      address: formData.address?.trim() || undefined,
     })
 
     if (!success) {
-      setErrors({ email: 'Failed to add member. Please try again.' })
+      setErrors({ form: 'Failed to add member. Please try again.' })
     }
   }
 
@@ -103,7 +102,6 @@ export function AddMemberForm({
     return !!(
       formData.firstName.trim() &&
       formData.lastName.trim() &&
-      formData.email.trim() &&
       formData.ecclesia.trim()
     )
   }, [formData])
@@ -112,6 +110,8 @@ export function AddMemberForm({
     <YStack gap="$4" maxWidth={600} width="100%">
       {resultMessage ? (
         <Text color="$red11" fontSize="$3">{resultMessage}</Text>
+      ) : errors.form ? (
+        <Text color="$red11" fontSize="$3">{errors.form}</Text>
       ) : null}
 
       {/* First Name */}
@@ -160,7 +160,7 @@ export function AddMemberForm({
       {/* Email */}
       <YStack gap="$2">
         <Label fontSize="$4" fontWeight="600">
-          Email <Text color="$red10">*</Text>
+          Email
         </Label>
         <Input
           value={formData.email}
@@ -177,7 +177,11 @@ export function AddMemberForm({
           paddingVertical="$2.5"
           disabled={isLoading}
         />
-        {errors.email ? <Text color="$red11" fontSize="$3">{errors.email}</Text> : null}
+        {errors.email ? (
+          <Text color="$red11" fontSize="$3">{errors.email}</Text>
+        ) : (
+          <Text fontSize="$2" color="$textSecondary">Leave blank if they have no email. They can still be called, and an email can be added later.</Text>
+        )}
       </YStack>
 
       {/* Ecclesia */}
@@ -255,7 +259,7 @@ export function AddMemberForm({
           placeholder="Enter phone number"
           keyboardType="phone-pad"
           borderWidth={2}
-          borderColor="$textTertiary"
+          borderColor={errors.phone ? '$error' : '$textTertiary'}
           backgroundColor="$background"
           focusStyle={{ borderColor: '$primary', borderWidth: 2 }}
           hoverStyle={{ borderColor: '$textSecondary' }}
@@ -263,24 +267,7 @@ export function AddMemberForm({
           paddingVertical="$2.5"
           disabled={isLoading}
         />
-      </YStack>
-
-      {/* Address */}
-      <YStack gap="$2">
-        <Label fontSize="$4" fontWeight="600">Address</Label>
-        <Input
-          value={formData.address}
-          onChangeText={(text) => updateField('address', text)}
-          placeholder="Enter address"
-          borderWidth={2}
-          borderColor="$textTertiary"
-          backgroundColor="$background"
-          focusStyle={{ borderColor: '$primary', borderWidth: 2 }}
-          hoverStyle={{ borderColor: '$textSecondary' }}
-          paddingHorizontal="$3"
-          paddingVertical="$2.5"
-          disabled={isLoading}
-        />
+        {errors.phone ? <Text color="$red11" fontSize="$3">{errors.phone}</Text> : null}
       </YStack>
 
       {/* Action Buttons */}

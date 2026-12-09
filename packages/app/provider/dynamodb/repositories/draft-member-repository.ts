@@ -7,7 +7,9 @@ import type { DraftMemberRecord, DraftStatus } from '../types'
 export interface CreateDraftInput {
   firstName: string
   lastName: string
-  email: string
+  /** Optional: somebody with no email of their own is added without one. */
+  email?: string
+  phone?: string
   ecclesia: string
   createdBy: string
   createdByName: string
@@ -43,7 +45,8 @@ export class DraftMemberRepository extends BaseRepository<DraftMemberRecord> {
       draftId,
       firstName: input.firstName,
       lastName: input.lastName,
-      email: input.email.toLowerCase(),
+      email: (input.email || '').trim().toLowerCase(),
+      ...(input.phone ? { phone: input.phone } : {}),
       ecclesia: input.ecclesia,
       status: 'pending',
       createdBy: input.createdBy,
@@ -113,14 +116,18 @@ export class DraftMemberRepository extends BaseRepository<DraftMemberRecord> {
     )
 
     // Create real PersonRecord
-    await personRepository.create({
-      email: draft.email,
+    const person = await personRepository.create({
+      email: draft.email || undefined,
+      allowNoEmail: true,
       firstName: draft.firstName,
       lastName: draft.lastName,
       ecclesia: draft.ecclesia,
       memberStatus: 'member',
       role: 'guest',
     })
+    if (draft.phone) {
+      await personRepository.addPhone(person.personId, { type: 'mobile', number: draft.phone, isPrimary: true })
+    }
 
     return updated
   }

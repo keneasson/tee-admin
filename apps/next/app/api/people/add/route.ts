@@ -24,25 +24,31 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { firstName, lastName, email, ecclesia, role: requestedRole } = body
+    const { firstName, lastName, ecclesia, role: requestedRole } = body
+    // A person is keyed by personId, so email is optional: somebody with no
+    // email of their own is added without one (no EMAIL# row, never mailed).
+    const email: string = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+    const phone: string = typeof body.phone === 'string' ? body.phone.trim() : ''
 
-    if (!firstName?.trim() || !lastName?.trim() || !email?.trim() || !ecclesia?.trim()) {
+    if (!firstName?.trim() || !lastName?.trim() || !ecclesia?.trim()) {
       return NextResponse.json(
-        { error: 'firstName, lastName, email, and ecclesia are required' },
+        { error: 'firstName, lastName, and ecclesia are required' },
         { status: 400 }
       )
     }
 
-    // Basic email validation
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json({ error: 'Invalid email address' }, { status: 400 })
+    }
+    if (phone && phone.replace(/\D/g, '').length < 7) {
+      return NextResponse.json({ error: 'Invalid phone number' }, { status: 400 })
     }
 
     const closed = await refuseClosedEcclesia(ecclesia)
     if (closed) return closed
 
-    // Duplicate check
-    const existing = await personRepository.getByEmail(email.toLowerCase())
+    // Duplicate check (by email, when there is one)
+    const existing = email ? await personRepository.getByEmail(email) : null
     if (existing) {
       return NextResponse.json(
         { error: 'A person with this email already exists' },
@@ -79,13 +85,18 @@ export async function POST(request: NextRequest) {
     if (canDirectAdd) {
       // Direct add — create real PersonRecord
       const person = await personRepository.create({
-        email: email.trim(),
+        email: email || undefined,
+        allowNoEmail: true,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         ecclesia: ecclesia.trim(),
         memberStatus: effectiveMemberStatus,
         role: effectiveRole,
       })
+
+      if (phone) {
+        await personRepository.addPhone(person.personId, { type: 'mobile', number: phone, isPrimary: true })
+      }
 
       invalidatePeopleCache()
 
@@ -104,7 +115,8 @@ export async function POST(request: NextRequest) {
       const draft = await draftMemberRepository.create({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        email: email.trim(),
+        email: email || undefined,
+        phone: phone || undefined,
         ecclesia: ecclesia.trim(),
         createdBy: viewerEmail,
         createdByName: viewerName,
