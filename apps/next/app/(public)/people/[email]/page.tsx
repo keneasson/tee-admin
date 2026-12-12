@@ -20,7 +20,7 @@ import { getRegionOptions } from '@my/app/config/regions'
 import { useFeatureFlag } from '@my/app/features/feature-flags/use-feature-flag'
 import { FEATURE_FLAGS } from '@my/app/features/feature-flags/feature-flags'
 import { SpeakerFactsCard, type SpeakerFacts } from '@my/app/features/profile/speaker-facts-card'
-import { MemberEmailListsCard } from '@/features/member-email-lists/member-email-lists-card'
+import { MemberSubscriptions } from '@/features/member-email-lists/member-subscriptions'
 
 interface MemberProfile {
   email: string
@@ -1503,6 +1503,10 @@ export default function MemberProfilePage() {
             </XStack>
           )}
 
+          {/* Lists they're on + Manage, for whoever may change them (EMAIL-LISTS),
+              even when their address itself is hidden by their privacy setting. */}
+          {profile.personId && !isOwnProfile ? <MemberSubscriptions personId={profile.personId} /> : null}
+
           {/* Phone Numbers */}
           <Separator />
           {permissions.canViewPhone ? (
@@ -1931,14 +1935,6 @@ export default function MemberProfilePage() {
               </XStack>
             </Card>
           )}
-
-          {/* Email lists: the member's editors tick the lists they get (CONTACT-LISTS). */}
-          {canEdit && profile.personId ? (
-            <>
-              <Separator />
-              <MemberEmailListsCard personKey={profile.personId} firstName={profile.firstName} />
-            </>
-          ) : null}
 
           {/* Family Members */}
           <Separator />

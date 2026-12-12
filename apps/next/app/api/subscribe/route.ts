@@ -9,7 +9,11 @@ import { personRepository } from '@my/app/provider/dynamodb/repositories/person-
 import { addressFirstName } from '@my/app/utils/preferred-name'
 import { mailingListRepository } from '@my/app/provider/dynamodb/repositories/mailing-list-repository'
 import { planListSave } from '@/utils/mailing-lists/preferences'
-import { loadListPreferences } from '@/utils/mailing-lists/load-preferences'
+import { loadListChoices } from '@/utils/mailing-lists/load-preferences'
+import { listAccessFor, type ListAccess } from '@/utils/mailing-lists/list-access'
+import { resolvePersonParam } from '@my/app/utils/resolve-person-param'
+import { isPlaceholderEmail } from '@my/app/utils/placeholder-email'
+import type { PersonRecord } from '@my/app/provider/dynamodb/types'
 import { defaultSubscriptionDeps, resolveSubscriber, setListSubscription } from '@/utils/mailing-lists/subscriptions'
 
 /** Serving-tenant brand, so the page reads as a clear entrypoint into tee-admin.com OR echadhub.org. */
@@ -92,21 +96,83 @@ function identityFields(id: { email: string; authenticated: boolean }) {
   }
 }
 
-/** GET /api/subscribe?token=… (or a session) → the lists offered to this address and its state on each. */
-export async function GET(request: NextRequest) {
-  const token = new URL(request.url).searchParams.get('token')
-  const id = await resolveIdentity(token)
-  if (!id) {
-    return NextResponse.json({ error: 'Invalid or expired link' }, { status: 401 })
+/**
+ * "Manage" from someone else's profile (`?person=` / `{ person }`): who they
+ * are, and what the signed-in viewer may do for them (see list-access.ts).
+ * Signed out or a guest → 404; anyone else without access → 403.
+ */
+type Managed =
+  | { ok: true; target: PersonRecord; access: ListAccess; email: string | null }
+  | { ok: false; response: NextResponse }
+
+async function resolveManaged(personParam: string): Promise<Managed> {
+  const session = await auth()
+  const viewerEmail = session?.user?.email?.toLowerCase()
+  const role = ((session?.user as any)?.role as string | undefined)?.toLowerCase() || 'guest'
+  const notFound = { ok: false as const, response: NextResponse.json({ error: 'Not found' }, { status: 404 }) }
+  if (!viewerEmail || role === 'guest') return notFound
+  const target = await resolvePersonParam(personParam)
+  if (!target) return notFound
+  const access = await listAccessFor({ email: viewerEmail, role }, target)
+  if (!access) return { ok: false, response: NextResponse.json({ error: 'Permission denied' }, { status: 403 }) }
+  const address = (target.primaryEmail || '').trim().toLowerCase()
+  return { ok: true, target, access, email: address && !isPlaceholderEmail(address) ? address : null }
+}
+
+/** The person whose lists these are, and what the viewer may change. */
+function managingFields(m: { target: PersonRecord; access: ListAccess }) {
+  return {
+    managing: {
+      personId: m.target.personId,
+      name: m.target.displayName || [m.target.firstName, m.target.lastName].filter(Boolean).join(' '),
+      access: m.access.kind,
+      // Owner/admin may turn "Stop all email" on for someone (a removal request); never off.
+      canStopAll: m.access.kind === 'admin',
+    },
   }
-  const email = id.email
+}
+
+/**
+ * GET /api/subscribe?token=… (or a session) → the lists offered to this address
+ * and its state on each, plus `findGroups` (other lists it may join).
+ * GET /api/subscribe?person=<id> → the same, for someone the viewer manages.
+ */
+export async function GET(request: NextRequest) {
+  const params = new URL(request.url).searchParams
+  const person = params.get('person')
   try {
+    if (person) {
+      const m = await resolveManaged(person)
+      if (!m.ok) return m.response
+      const base = { ...managingFields(m), tenant: tenantBrand(request), name: addressFirstName(m.target) || null }
+      if (!m.email) {
+        return NextResponse.json({ ...base, email: null, emailMasked: null, authenticated: true, listGroups: [], findGroups: [], unsubscribedAll: false })
+      }
+      const [contact, choices] = await Promise.all([getContact(m.email), loadListChoices(m.email, m.access)])
+      return NextResponse.json({
+        ...base,
+        // A list owner from another ecclesia manages the lists, not the
+        // address: they see it masked, as the person's privacy would show it.
+        email: m.access.kind === 'list-owner' ? maskEmail(m.email) : m.email,
+        emailMasked: maskEmail(m.email),
+        authenticated: true,
+        listGroups: choices.listGroups,
+        findGroups: choices.findGroups,
+        unsubscribedAll: !!contact?.UnsubscribeAll,
+      })
+    }
+
+    const id = await resolveIdentity(params.get('token'))
+    if (!id) {
+      return NextResponse.json({ error: 'Invalid or expired link' }, { status: 401 })
+    }
     // getContact() is null when the address isn't an SES contact: not stopped.
-    const [contact, listGroups] = await Promise.all([getContact(email), loadListPreferences(email)])
+    const [contact, choices] = await Promise.all([getContact(id.email), loadListChoices(id.email, { kind: 'self' })])
     return NextResponse.json({
       ...identityFields(id),
-      listGroups,
-      name: await firstNameForEmail(email),
+      listGroups: choices.listGroups,
+      findGroups: id.authenticated ? choices.findGroups : [],
+      name: await firstNameForEmail(id.email),
       unsubscribedAll: !!contact?.UnsubscribeAll,
       tenant: tenantBrand(request),
     })
@@ -117,8 +183,9 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * POST /api/subscribe { token, lists: { [listId]: boolean }, unsubscribeAll?: boolean }
- * Writes the registry for changed self-serve lists, and UnsubscribeAll in SES.
+ * POST /api/subscribe { token?, person?, lists: { [listId]: boolean }, unsubscribeAll?: boolean }
+ * Writes the registry for changed lists the caller may change, and
+ * UnsubscribeAll in SES (the person themselves; owner/admin may only turn it on).
  */
 export async function POST(request: NextRequest) {
   let body: any
@@ -127,29 +194,44 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   }
-  const id = await resolveIdentity(body?.token ?? null)
-  if (!id) {
-    return NextResponse.json({ error: 'Invalid or expired link' }, { status: 401 })
+
+  let email: string
+  let access: ListAccess
+  if (typeof body?.person === 'string' && body.person) {
+    const m = await resolveManaged(body.person)
+    if (!m.ok) return m.response
+    if (!m.email) {
+      return NextResponse.json({ error: 'There is no email address on file to send to.' }, { status: 409 })
+    }
+    email = m.email
+    access = m.access
+  } else {
+    const id = await resolveIdentity(body?.token ?? null)
+    if (!id) {
+      return NextResponse.json({ error: 'Invalid or expired link' }, { status: 401 })
+    }
+    // Saving is a protected action: a recognized (token-only) caller must confirm
+    // it's them (sign in) before we mutate anything. See #80.
+    if (!id.authenticated) {
+      return NextResponse.json(
+        { error: "Please confirm it's you to save changes.", stepUpRequired: true },
+        { status: 403 }
+      )
+    }
+    email = id.email
+    access = { kind: 'self' }
   }
-  // Saving is a protected action: a recognized (token-only) caller must confirm
-  // it's them (sign in) before we mutate anything. See #80.
-  if (!id.authenticated) {
-    return NextResponse.json(
-      { error: "Please confirm it's you to save changes.", stepUpRequired: true },
-      { status: 403 }
-    )
-  }
-  const email = id.email
 
   try {
-    // Only lists whose state actually changed are written, so saving never
-    // turns a list's defaultOptIn into a stored row.
+    // Only lists this caller may change, whose state actually changed, are
+    // written, so saving never turns a list's defaultOptIn into a stored row.
     let changes: ReturnType<typeof planListSave>['changes'] = []
     if (body?.lists && typeof body.lists === 'object') {
+      const choices = await loadListChoices(email, access)
       const current = new Map(
-        (await loadListPreferences(email)).flatMap((g) => g.lists.map((l) => [l.listId, l.subscribed] as const))
+        [...choices.listGroups, ...choices.findGroups].flatMap((g) => g.lists.map((l) => [l.listId, l.subscribed] as const))
       )
-      changes = planListSave(body.lists, await mailingListRepository.listAllLists(), current).changes
+      changes = planListSave(body.lists, [...choices.allowed.values()], current).changes
     }
 
     if (changes.length > 0) {
@@ -169,6 +251,7 @@ export async function POST(request: NextRequest) {
             email,
             subscribed: change.subscribed,
             defaultOptIn: change.list.defaultOptIn === true,
+            source: access.kind === 'self' ? 'self' : 'rb-assist',
           },
           deps
         )
@@ -182,8 +265,10 @@ export async function POST(request: NextRequest) {
     }
 
     // "Stop all email" stays in SES (UnsubscribeAll), the gate every send checks.
+    // It is the person's own choice; owner/admin may only turn it ON for them.
     if (typeof body?.unsubscribeAll === 'boolean') {
-      await setUnsubscribeAll(email, body.unsubscribeAll)
+      if (access.kind === 'self') await setUnsubscribeAll(email, body.unsubscribeAll)
+      else if (access.kind === 'admin' && body.unsubscribeAll === true) await setUnsubscribeAll(email, true)
     }
     return NextResponse.json({ success: true })
   } catch (error) {

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { YStack, XStack, Text, Card, Input, Spinner } from 'tamagui'
-import { Link } from 'solito/link'
 import { Button } from '../Button'
+import { SubscriptionsSummary } from './subscriptions-summary'
 import {
   Mail,
   Plus,
@@ -67,9 +67,6 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
-// Subscriptions shown before "See all".
-const LISTS_SHOWN = 3
-
 export const EmailManager: React.FC<EmailManagerProps> = ({
   emails,
   onAddEmail,
@@ -83,7 +80,6 @@ export const EmailManager: React.FC<EmailManagerProps> = ({
 }) => {
   const [busyId, setBusyId] = useState<string | null>(null)
   // Rows whose full subscription list is open.
-  const [listsOpen, setListsOpen] = useState<Set<string>>(new Set())
 
   // Inline "add a new address" editor (revealed by the Add button).
   const [adding, setAdding] = useState(false)
@@ -264,38 +260,7 @@ export const EmailManager: React.FC<EmailManagerProps> = ({
                       ) : null}
                       {/* Always on the primary row, so there is a way in to subscribe. */}
                       {lists.length > 0 || isLogin ? (
-                        <YStack gap="$1" marginTop="$1">
-                          <Text fontSize="$2" fontWeight="600" color="$color11">Subscriptions</Text>
-                          {lists.length === 0 ? <Text fontSize="$2" color="$color11">None</Text> : null}
-                          {(listsOpen.has(entry.id) ? lists : lists.slice(0, LISTS_SHOWN)).map((name) => (
-                            <Text key={name} fontSize="$2" color="$color11">{`• ${name}`}</Text>
-                          ))}
-                          <XStack gap="$3" alignItems="center">
-                            {lists.length > LISTS_SHOWN ? (
-                              <Text
-                                fontSize="$2"
-                                color="$blue10"
-                                cursor="pointer"
-                                role="button"
-                                onPress={() =>
-                                  setListsOpen((open) => {
-                                    const next = new Set(open)
-                                    if (next.has(entry.id)) next.delete(entry.id)
-                                    else next.add(entry.id)
-                                    return next
-                                  })
-                                }
-                              >
-                                {listsOpen.has(entry.id) ? 'Show fewer' : `See all ${lists.length}`}
-                              </Text>
-                            ) : null}
-                            {readOnly ? null : (
-                              <Link href={manageSubscriptionsHref}>
-                                <Text fontSize="$2" color="$blue10">Manage</Text>
-                              </Link>
-                            )}
-                          </XStack>
-                        </YStack>
+                        <SubscriptionsSummary lists={lists} manageHref={readOnly ? undefined : manageSubscriptionsHref} />
                       ) : null}
                     </YStack>
 

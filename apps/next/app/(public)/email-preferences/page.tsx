@@ -32,6 +32,10 @@ type Data = {
   authenticated: boolean
   name: string | null
   listGroups: ListGroup[]
+  /** Other lists this person may join, found by ecclesia name. */
+  findGroups?: ListGroup[]
+  /** Set when managing someone else's lists (Manage on their profile). */
+  managing?: { personId: string; name: string; access: string; canStopAll: boolean }
   /** SES UnsubscribeAll: "stop all email" — no list sends to this address. */
   unsubscribedAll: boolean
   tenant: Tenant
@@ -55,7 +59,11 @@ const INPUT_STYLE = {
  */
 export default function SubscribePage() {
   const isHydrated = useHydrated()
-  const token = useSearchParams()?.get('token') ?? null
+  const search = useSearchParams()
+  const token = search?.get('token') ?? null
+  // Manage on someone else's profile: their lists, changed on their behalf.
+  const person = search?.get('person') ?? null
+  const [findQuery, setFindQuery] = useState('')
   const { status } = useSession() // 'loading' | 'authenticated' | 'unauthenticated'
 
   const [data, setData] = useState<Data | null>(null)
@@ -86,20 +94,32 @@ export default function SubscribePage() {
   // neither we fall through to the "email me a code" form.
   useEffect(() => {
     if (!isHydrated || status === 'loading') return
-    if (!token && status !== 'authenticated') {
+    if ((person || !token) && status !== 'authenticated') {
       setLoading(false)
       return
     }
     let cancelled = false
-    const url = token ? `/api/subscribe?token=${encodeURIComponent(token)}` : '/api/subscribe'
+    const url = person
+      ? `/api/subscribe?person=${encodeURIComponent(person)}`
+      : token
+        ? `/api/subscribe?token=${encodeURIComponent(token)}`
+        : '/api/subscribe'
     fetch(url)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('This link is invalid or has expired.'))))
+      .then((r) =>
+        r.ok
+          ? r.json()
+          : Promise.reject(
+              new Error(person ? (r.status === 403 ? 'Permission denied.' : 'Not found.') : 'This link is invalid or has expired.')
+            )
+      )
       .then((d: Data) => {
         if (cancelled) return
         setData(d)
         setStopAll(!!d.unsubscribedAll)
         setListSubs(
-          Object.fromEntries((d.listGroups ?? []).flatMap((g) => g.lists.map((l) => [l.listId, l.subscribed])))
+          Object.fromEntries(
+            [...(d.listGroups ?? []), ...(d.findGroups ?? [])].flatMap((g) => g.lists.map((l) => [l.listId, l.subscribed]))
+          )
         )
       })
       .catch((e) => !cancelled && setError(e.message))
@@ -107,7 +127,7 @@ export default function SubscribePage() {
     return () => {
       cancelled = true
     }
-  }, [isHydrated, token, status])
+  }, [isHydrated, token, person, status])
 
   const save = async () => {
     // A loaded `data` means we resolved a valid identity — token OR session.
@@ -121,7 +141,7 @@ export default function SubscribePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Saves per list (the registry) and "stop all email" (SES UnsubscribeAll).
-        body: JSON.stringify({ token, lists: listSubs, unsubscribeAll: stopAll }),
+        body: JSON.stringify({ token, person, lists: listSubs, unsubscribeAll: stopAll }),
       })
       if (!res.ok) throw new Error('Could not save your preferences. Please try again.')
       setSaved(true)
@@ -309,13 +329,22 @@ export default function SubscribePage() {
           <YStack gap="$4">
             <YStack gap="$1">
               <Paragraph fontWeight="700">
-                {data.name ? `Hi ${data.name},` : 'Manage your subscriptions'}
+                {data.managing
+                  ? `Email lists for ${data.managing.name}`
+                  : data.name
+                    ? `Hi ${data.name},`
+                    : 'Manage your subscriptions'}
               </Paragraph>
               {/* Signed in → full address (the API only sends it when confirmed).
                   Recognized (token) → masked hint, since you're not confirmed yet. */}
               <Paragraph fontSize="$2" color="$textSecondary">
-                {data.email ?? data.emailMasked}
+                {data.managing && !data.email ? 'No email address on file, so there is nothing to send to.' : data.email ?? data.emailMasked}
               </Paragraph>
+              {data.managing?.access === 'list-owner' ? (
+                <Paragraph fontSize="$2" color="$textSecondary">
+                  You can change the lists your ecclesia sends. Their other lists are theirs to choose.
+                </Paragraph>
+              ) : null}
             </YStack>
 
             {/* Every list offered to this person, grouped by its ecclesia or
@@ -342,19 +371,74 @@ export default function SubscribePage() {
               </YStack>
             )}
 
+            {/* Find email lists: other ecclesias' lists this person may join,
+                searched by the ecclesia's name. Ticked results stay shown. */}
+            {data.authenticated && (data.findGroups ?? []).length > 0 ? (
+              <YStack gap="$2">
+                <Text fontSize="$3" fontWeight="700">Find email lists to subscribe to</Text>
+                <Input
+                  {...INPUT_STYLE}
+                  placeholder="Type an ecclesia’s name"
+                  value={findQuery}
+                  onChangeText={setFindQuery}
+                  aria-label="Find email lists by ecclesia name"
+                />
+                {(data.findGroups ?? [])
+                  .map((g) => {
+                    const q = findQuery.trim().toLowerCase()
+                    const hit = q.length >= 2 && g.ownerName.toLowerCase().includes(q)
+                    const lists = g.lists.filter(
+                      (l) => hit || (q.length >= 2 && l.name.toLowerCase().includes(q)) || listSubs[l.listId] !== l.subscribed
+                    )
+                    return { g, lists }
+                  })
+                  .filter(({ lists }) => lists.length > 0)
+                  .map(({ g, lists }) => (
+                    <YStack key={`find#${g.ownerType}#${g.ownerId}`} gap="$3">
+                      <Text fontSize="$3" fontWeight="700">{g.ownerName}</Text>
+                      {lists.map((l) => (
+                        <PlainCheckbox
+                          key={l.listId}
+                          checked={!!listSubs[l.listId]}
+                          disabled={stopAll}
+                          onCheckedChange={(v) => setListSubs((cur) => ({ ...cur, [l.listId]: v }))}
+                          label={l.name}
+                          description={l.description || undefined}
+                        />
+                      ))}
+                    </YStack>
+                  ))}
+              </YStack>
+            ) : null}
+
             {/* Stop all email: SES UnsubscribeAll, which every send honours
                 whatever the lists above say. */}
-            <PlainCheckbox
-              checked={stopAll}
-              disabled={!data.authenticated}
-              onCheckedChange={setStopAll}
-              label="Stop all email from us"
-              description={
-                stopAll ? 'No list will email this address until you untick this and save.' : 'Overrides every list above.'
-              }
-            />
+            {/* Their own choice. Managing someone else: owner/admin may turn it on
+                (a removal request), never off; others only see it. */}
+            {data.managing && !data.email ? null : (
+              <PlainCheckbox
+                checked={stopAll}
+                disabled={
+                  !data.authenticated ||
+                  (!!data.managing && (!data.managing.canStopAll || data.unsubscribedAll))
+                }
+                onCheckedChange={setStopAll}
+                label="Stop all email from us"
+                description={
+                  data.managing
+                    ? data.unsubscribedAll
+                      ? `${data.managing.name} chose to stop all email. Only they can undo that.`
+                      : data.managing.canStopAll
+                        ? 'Use when someone asks to receive nothing from us. Only they can undo it.'
+                        : 'Their own choice: only they, the owner or an admin can change it.'
+                    : stopAll
+                      ? 'No list will email this address until you untick this and save.'
+                      : 'Overrides every list above.'
+                }
+              />
+            )}
 
-            {data.authenticated ? (
+            {data.authenticated && !(data.managing && !data.email) ? (
               <Button
                 backgroundColor="$primary"
                 color="white"
@@ -363,7 +447,7 @@ export default function SubscribePage() {
                 icon={saving ? <Spinner size="small" color="white" /> : saved ? Check : undefined}
                 onPress={save}
               >
-                {saving ? 'Saving…' : saved ? 'Saved' : 'Save preferences'}
+                {saving ? 'Saving…' : saved ? 'Saved' : data.managing ? 'Save email lists' : 'Save preferences'}
               </Button>
             ) : null}
 
@@ -373,9 +457,15 @@ export default function SubscribePage() {
                 confirm it's them before they can change anything. */}
             {data.authenticated ? (
               <XStack justifyContent="center">
-                <Anchor href="/profile" color="$textSecondary" fontSize="$3">
-                  Manage everything in your profile →
-                </Anchor>
+                {data.managing ? (
+                  <Anchor href={`/people/${encodeURIComponent(data.managing.personId)}`} color="$textSecondary" fontSize="$3">
+                    ← Back to {data.managing.name}’s profile
+                  </Anchor>
+                ) : (
+                  <Anchor href="/profile" color="$textSecondary" fontSize="$3">
+                    Manage everything in your profile →
+                  </Anchor>
+                )}
               </XStack>
             ) : (
               <YStack gap="$2">

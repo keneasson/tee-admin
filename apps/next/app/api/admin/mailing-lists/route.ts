@@ -4,12 +4,14 @@ import { ROLES } from '@my/app/provider/auth/auth-roles'
 import { mailingListRepository } from '@my/app/provider/dynamodb/repositories/mailing-list-repository'
 import { getContinentOptions, getRegionOptions } from '@my/app/config/regions'
 import { listOwners, ownerNamesFor, ownerNameOf, listDisplayName } from '@/utils/mailing-lists/owners'
-import { validateNewList, listKeyOf } from '@/utils/mailing-lists/create-list'
+import { validateNewList, validateScope, listKeyOf } from '@/utils/mailing-lists/create-list'
 
 /**
  * GET  /api/admin/mailing-lists → every list (display name derived from its
  *      owner), subscriber counts, and the owner/region/continent choices.
  * POST /api/admin/mailing-lists → create a list for an ecclesia or organization.
+ * PATCH /api/admin/mailing-lists { listId, scope, scopeValue } → change who a
+ *      list is offered to (its own members, a region, a continent, everyone).
  *
  * Owner/admin only, fresh sign-in. Creating a list sends nothing and touches no SES topic.
  */
@@ -79,5 +81,23 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('admin mailing-lists POST failed:', error)
     return NextResponse.json({ error: 'Could not create the list' }, { status: 500 })
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const { response } = await gate()
+  if (response) return response
+  const body = await request.json().catch(() => null)
+  const listId = typeof body?.listId === 'string' ? body.listId : ''
+  try {
+    const list = listId ? await mailingListRepository.getList(listId) : null
+    if (!list) return NextResponse.json({ error: 'That list was not found.' }, { status: 404 })
+    const v = validateScope(body, list.ownerType, list.ownerId)
+    if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 })
+    await mailingListRepository.updateScope(listId, v.value.scope, v.value.scopeValue)
+    return NextResponse.json({ ok: true })
+  } catch (error) {
+    console.error('admin mailing-lists PATCH failed:', error)
+    return NextResponse.json({ error: 'Could not change the list' }, { status: 500 })
   }
 }

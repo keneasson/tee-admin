@@ -56,6 +56,43 @@ export function validateNewList(
     return { ok: false, error: 'Choose "newsletters" or "reminders".' }
   }
 
+  const offered = validateScope(raw, ownerType, ownerId)
+  if (!offered.ok) return offered
+  const { scope, scopeValue } = offered.value
+
+  const dup = existing.some(
+    (l) =>
+      l.status === 'active' &&
+      l.ownerType === ownerType &&
+      l.ownerId === ownerId &&
+      l.name.trim().toLowerCase() === name.toLowerCase()
+  )
+  if (dup) return { ok: false, error: 'This owner already has an active list with that name.' }
+
+  return {
+    ok: true,
+    value: {
+      ownerType,
+      ownerId,
+      name,
+      description,
+      category,
+      scope,
+      scopeValue,
+      defaultOptIn: raw?.defaultOptIn === true,
+    },
+  }
+}
+
+/**
+ * Who a list is offered to: its own ecclesia's members, a region, a continent,
+ * or everyone. Shared by creating a list and by changing it later.
+ */
+export function validateScope(
+  raw: any,
+  ownerType: MailingListRecord['ownerType'],
+  ownerId: string
+): { ok: true; value: { scope: MailingListScope; scopeValue: string } } | { ok: false; error: string } {
   const scope = raw?.scope as MailingListScope
   let scopeValue = ''
   switch (scope) {
@@ -80,28 +117,7 @@ export function validateNewList(
       return { ok: false, error: 'Choose who the list is offered to.' }
   }
 
-  const dup = existing.some(
-    (l) =>
-      l.status === 'active' &&
-      l.ownerType === ownerType &&
-      l.ownerId === ownerId &&
-      l.name.trim().toLowerCase() === name.toLowerCase()
-  )
-  if (dup) return { ok: false, error: 'This owner already has an active list with that name.' }
-
-  return {
-    ok: true,
-    value: {
-      ownerType,
-      ownerId,
-      name,
-      description,
-      category,
-      scope,
-      scopeValue,
-      defaultOptIn: raw?.defaultOptIn === true,
-    },
-  }
+  return { ok: true, value: { scope, scopeValue } }
 }
 
 /** The list's slug key, from its own name. */

@@ -132,7 +132,7 @@ describe('/api/subscribe — registry only', () => {
     expect(res.status).toBe(200)
     // L-NEWS is already off (no row): unchanged, not written.
     expect(h.setListSubscription.mock.calls.map((c) => c[0])).toEqual([
-      { listId: 'L-NEW', email: 'reader@example.org', subscribed: true, defaultOptIn: false },
+      { listId: 'L-NEW', email: 'reader@example.org', subscribed: true, defaultOptIn: false, source: 'self' },
     ])
     expect(h.sesSend).not.toHaveBeenCalled()
     expect(h.setUnsubscribeAll).not.toHaveBeenCalled()
