@@ -26,7 +26,10 @@ for a 20-minute fix, so both the interruption and the interrupted work stay trac
 **Release flow (owner, 2026-11-29): staging first, then promote.**
 - Every PR targets **`staging`** (the repo's default branch). Merging deploys it to
   `https://staging.tee-admin.com` (scrambled staging tables, test sign-in, emails off).
-- Check it there, as the test personas only (never a real account).
+- Check it there, as the test personas only (never a real account). **How: the
+  `qa-staging` skill** (`.claude/skills/qa-staging/SKILL.md`): sign-in, API checks,
+  phone-size screenshots, seeding. Agents merge their own PRs to staging without asking,
+  then test there; promoting to production needs the owner's yes.
 - **Production = `main`, and only the "Promote to production" workflow can update it**
   (Actions tab → Promote to production → Run). It fast-forwards `main` to a commit
   already on `staging` and tags it `release-YYYY-MM-DD.N`; Vercel then deploys `main`.
