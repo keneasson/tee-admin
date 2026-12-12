@@ -13,6 +13,7 @@ import { ArrowLeft } from '@tamagui/lucide-icons'
 import type { ClosureChange } from '@my/ui/src/directory/ecclesia-danger-zone'
 import { MergeEcclesiaDialog } from '@/features/ecclesia-merge/merge-ecclesia-dialog'
 import { AnnouncementsDocCard } from '@/features/sunday-announcements/announcements-doc-card'
+import { EcclesiaEmailListsCard } from '@/features/ecclesia-email-lists/ecclesia-email-lists-card'
 
 export default function DirectoryEcclesiaDetailPage() {
   const params = useParams()
@@ -384,6 +385,7 @@ export default function DirectoryEcclesiaDetailPage() {
 
       {/* Sunday announcements doc (#376): only those who can edit this ecclesia */}
       {canEdit ? <AnnouncementsDocCard ecclesiaName={ecclesia.name} /> : null}
+      {canEdit ? <EcclesiaEmailListsCard ecclesiaName={ecclesia.name} /> : null}
 
       {/* Merge into another ecclesia */}
       <MergeEcclesiaDialog

@@ -141,22 +141,8 @@ sign in, can't change it; nothing is shared between such people.
 | ADD-05 | A `…@family.local` stand-in (the old workaround for no email) is never mailed by any send path. | ✅ `people-add-no-email.test` |
 | ADD-06 | An email added later becomes their sign-in once verified ("Make sign-in email"), or an editor sets it directly (`EDIT-04`). | ✅ existing flow |
 
-## 8. A member's email lists — `CONTACT-LISTS`
-A member's **editors** (owner/admin, or the RB/Rep of their ecclesia) manage
-which email lists the member gets, from the member's profile *(owner,
-2026-12-12)*. It's the same list registry as the member's own
-`/email-preferences` page; an editor's change is recorded as made on the
-member's behalf (`rb-assist`).
-
-| ID | Scenario | Status |
-|---|---|---|
-| LISTS-01 | Signed out or guest → not found; a member who can't edit them → "Permission denied". | ✅ `member-email-lists-route.test` |
-| LISTS-02 | The card shows every self-serve list offered to the member's sign-in address (newsletters, reminders), never office/membership lists. | ✅ `member-email-lists-route.test` |
-| LISTS-03 | Ticking lists and saving subscribes the member, recorded as an editor's choice. | ✅ `member-email-lists-route.test` |
-| LISTS-04 | Unticking unsubscribes; lists left as they were are not written. | ✅ `member-email-lists-route.test` |
-| LISTS-05 | The member on their own profile is recorded as their own choice. | ✅ `member-email-lists-route.test` |
-| LISTS-06 | No real address (none, or a `…@family.local` stand-in): "no email address on file", nothing to save. | ✅ `member-email-lists-route.test` |
-| LISTS-07 | **"Stop all email" is the member's own choice**: shown to the editor, never changed by them. An unconfirmed address is flagged ("nothing is sent until it is confirmed"). | ✅ `member-email-lists-route.test` |
+## 8. A member's email lists
+Moved to its own spec: [email-lists.md](./email-lists.md) (`EMAIL-LISTS`).
 
 ## Open gaps (summary)
 | Issue | Scenarios |

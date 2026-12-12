@@ -11,6 +11,8 @@ type Owner = { ownerType: 'ecclesia' | 'organization'; ownerId: string; name: st
 type Option = { id: string; label: string }
 type ListRow = {
   listId: string
+  ownerType: 'ecclesia' | 'organization'
+  ownerId: string
   displayName: string
   description: string
   category: string
@@ -170,8 +172,9 @@ export default function MailingListsAdminPage() {
                   <Text color="$textSecondary">{l.subscribers} subscribed</Text>
                 </XStack>
                 {l.description ? <Text fontSize="$2" color="$textSecondary">{l.description}</Text> : null}
+                <OfferedTo list={l} data={data} onSaved={load} />
                 <Text fontSize="$2" color="$textSecondary">
-                  Offered to: {scopeLabel(l, data)} · {l.category}
+                  {l.category}
                   {l.defaultOptIn ? ' · default on' : ''}
                   {l.status !== 'active' ? ` · ${l.status}` : ''}
                 </Text>
@@ -276,6 +279,84 @@ export default function MailingListsAdminPage() {
           </Card>
         </>
       ) : null}
+    </YStack>
+  )
+}
+
+/** "Offered to" on one list, with Change → pick → Save (PATCH). */
+function OfferedTo({ list, data, onSaved }: { list: ListRow; data: Data; onSaved: () => Promise<void> | void }) {
+  const [editing, setEditing] = useState(false)
+  const [scope, setScope] = useState(list.scope)
+  const [scopeValue, setScopeValue] = useState(list.scopeValue)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const isOrg = list.ownerType === 'organization'
+  const options = [
+    ...(isOrg ? [] : [{ id: 'ecclesia', label: 'Its own members' }]),
+    { id: 'region', label: 'A region' },
+    { id: 'continent', label: 'A continent' },
+    { id: 'global', label: 'Everyone' },
+  ]
+
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/admin/mailing-lists', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ listId: list.listId, scope, scopeValue }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(j.error || 'Could not change it.')
+        return
+      }
+      setEditing(false)
+      await onSaved()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!editing) {
+    return (
+      <XStack gap="$2" alignItems="center" flexWrap="wrap">
+        <Text fontSize="$2" color="$textSecondary">Offered to: {scopeLabel(list, data)}</Text>
+        <Button size="$2" variant="outlined" onPress={() => setEditing(true)}>
+          Change
+        </Button>
+      </XStack>
+    )
+  }
+  return (
+    <YStack gap="$2" paddingVertical="$1">
+      <Text fontSize="$2" fontWeight="600">Offered to</Text>
+      <select style={SELECT_STYLE} value={scope} onChange={(e) => { setScope(e.target.value); setScopeValue('') }}>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>{o.label}</option>
+        ))}
+      </select>
+      {scope === 'region' || scope === 'continent' ? (
+        <select style={SELECT_STYLE} value={scopeValue} onChange={(e) => setScopeValue(e.target.value)}>
+          <option value="">Choose…</option>
+          {(scope === 'region' ? data.regions : data.continents).map((o) => (
+            <option key={o.id} value={o.id}>{o.label}</option>
+          ))}
+        </select>
+      ) : null}
+      <Text fontSize="$2" color="$textSecondary">
+        Changes who can find and choose this list. Nobody is subscribed or unsubscribed by this.
+      </Text>
+      {error ? <Text fontSize="$2" color="$error">{error}</Text> : null}
+      <XStack gap="$2">
+        <Button size="$2" variant="outlined" onPress={() => { setEditing(false); setScope(list.scope); setScopeValue(list.scopeValue) }} disabled={saving}>
+          Cancel
+        </Button>
+        <Button size="$2" variant="action" onPress={save} disabled={saving}>
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
+      </XStack>
     </YStack>
   )
 }

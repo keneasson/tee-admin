@@ -238,6 +238,22 @@ export class MailingListRepository extends BaseRepository<MailingListRecord> {
     } as Partial<MailingListRecord>)
   }
 
+  /**
+   * Change who a list is offered to. Moves the list's scope index entries with
+   * it (gsi1sk, gsi2pk), so the scope ladder finds it at its new scope.
+   * Subscriptions are untouched: who is subscribed does not change.
+   */
+  async updateScope(listId: string, scope: MailingListScope, scopeValue: string): Promise<MailingListRecord> {
+    const list = await this.getList(listId)
+    if (!list) throw new Error(`updateScope: list ${listId} not found`)
+    return this.update(this.listPk(listId), 'DETAILS', {
+      scope,
+      scopeValue,
+      gsi1sk: `${scope}#${list.name}`,
+      gsi2pk: this.scopeGsi2Pk(scope, scopeValue),
+    } as Partial<MailingListRecord>)
+  }
+
   async archiveList(listId: string): Promise<MailingListRecord> {
     return this.update(this.listPk(listId), 'DETAILS', {
       status: 'archived',
