@@ -67,7 +67,14 @@ export interface SetSubscriptionDeps extends SubscriberLookupDeps {
 export type SetSubscriptionResult = 'subscribed' | 'unsubscribed' | 'unchanged' | 'no-person'
 
 export async function setListSubscription(
-  input: { listId: string; email: string; subscribed: boolean; defaultOptIn?: boolean },
+  input: {
+    listId: string
+    email: string
+    subscribed: boolean
+    defaultOptIn?: boolean
+    /** Who made the choice: the person ('self', default) or an editor on their behalf ('rb-assist'). */
+    source?: ListSubscriptionRecord['source']
+  },
   deps: SetSubscriptionDeps
 ): Promise<SetSubscriptionResult> {
   const email = input.email.trim().toLowerCase()
@@ -91,7 +98,7 @@ export async function setListSubscription(
     listId: input.listId,
     emailId: who.emailId,
     email,
-    source: 'self',
+    source: input.source ?? 'self',
     basis: 'express',
     ...(input.subscribed ? {} : { status: 'opt_out' as const }),
   })

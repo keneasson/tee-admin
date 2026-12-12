@@ -8,13 +8,9 @@ import { getTenantFromHeaders, resolveTenantFromEnv, siteUrl } from '@my/app/con
 import { personRepository } from '@my/app/provider/dynamodb/repositories/person-repository'
 import { addressFirstName } from '@my/app/utils/preferred-name'
 import { mailingListRepository } from '@my/app/provider/dynamodb/repositories/mailing-list-repository'
-import { ecclesiaIdOf, slugifyEcclesia } from '@my/app/provider/dynamodb/people-index/keys'
-import { getDefaultRegion } from '@my/app/config/regions'
-import { listEcclesiasCached } from '@/utils/dynamodb/locations'
-import { buildListPreferences, planListSave, isSelfServe } from '@/utils/mailing-lists/preferences'
-import { ownerNamesFor, ownerNameOf } from '@/utils/mailing-lists/owners'
+import { planListSave } from '@/utils/mailing-lists/preferences'
+import { loadListPreferences } from '@/utils/mailing-lists/load-preferences'
 import { defaultSubscriptionDeps, resolveSubscriber, setListSubscription } from '@/utils/mailing-lists/subscriptions'
-import { isSameEcclesia } from '@my/app/utils/ecclesia-name'
 
 /** Serving-tenant brand, so the page reads as a clear entrypoint into tee-admin.com OR echadhub.org. */
 function tenantBrand(request: NextRequest) {
@@ -81,43 +77,6 @@ async function signedInPersonHolds(sessionEmail: string, address: string): Promi
   if (!me) return false
   const holders = await personRepository.getAllPersonsByEmail(address)
   return holders.some((p) => p.personId === me.personId)
-}
-
-/**
- * Every self-serve list offered to this address (scope ladder from the
- * person's ecclesia), plus any list it already has a registry row on, grouped
- * by owner with its registry state (defaultOptIn applied).
- */
-async function loadListPreferences(email: string) {
-  const [allLists, person] = await Promise.all([
-    mailingListRepository.listAllLists(),
-    personRepository.getByEmail(email),
-  ])
-  let ecclesiaId: string | null = null
-  let region: string | null = null
-  if (person?.ecclesia) {
-    const eccl = (await listEcclesiasCached()).find((e) => isSameEcclesia(e.name, person.ecclesia))
-    ecclesiaId = eccl ? ecclesiaIdOf(eccl) : slugifyEcclesia(person.ecclesia)
-    region = eccl ? eccl.region || getDefaultRegion(eccl.country, eccl.province) : null
-  }
-  const offered = await mailingListRepository.getOfferedListsForPerson({ ecclesiaId }, region)
-  const candidates = allLists.filter(isSelfServe)
-  const registryStatus = new Map<string, 'opt_in' | 'opt_out'>()
-  await Promise.all(
-    candidates.map(async (l) => {
-      const rows = await mailingListRepository.getListSubscriptionsForEmail(l.listId, email)
-      if (rows.length > 0) {
-        registryStatus.set(l.listId, rows.some((r) => r.status === 'opt_in') ? 'opt_in' : 'opt_out')
-      }
-    })
-  )
-  const names = await ownerNamesFor(candidates)
-  return buildListPreferences({
-    allLists: candidates,
-    offeredIds: new Set(offered.map((l) => l.listId)),
-    registryStatus,
-    ownerName: (l) => ownerNameOf(names, l),
-  })
 }
 
 /**
