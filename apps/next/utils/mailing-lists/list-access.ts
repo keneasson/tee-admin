@@ -5,6 +5,7 @@ import { getDefaultRegion } from '@my/app/config/regions'
 import { isSameEcclesia } from '@my/app/utils/ecclesia-name'
 import { listEcclesiasCached } from '@/utils/dynamodb/locations'
 import { personForSessionEmail } from '@/utils/session-person'
+import { withOfficeDesignations } from '@/utils/office-designations'
 
 /**
  * Who may change which email lists a person is on (EMAIL-LISTS spec).
@@ -44,8 +45,10 @@ async function ecclesiaInfo(name: string | undefined | null) {
 export async function listAccessFor(viewer: Viewer, target: PersonRecord): Promise<ListAccess | null> {
   const role = (viewer.role || ROLES.GUEST).toLowerCase()
   if (!viewer.email || role === ROLES.GUEST) return null
-  const me = await personForSessionEmail(viewer.email)
-  if (me && me.personId === target.personId) return { kind: 'self' }
+  const found = await personForSessionEmail(viewer.email)
+  if (found && found.personId === target.personId) return { kind: 'self' }
+  // RB / Rep are offices of their own ecclesia (the stored RB mark also counts).
+  const me = found ? await withOfficeDesignations(found) : null
 
   if (role === ROLES.OWNER) return { kind: 'admin' }
   if (role === ROLES.ADMIN) {
@@ -55,7 +58,7 @@ export async function listAccessFor(viewer: Viewer, target: PersonRecord): Promi
     if (region && regions.includes(region)) return { kind: 'admin' }
   }
 
-  const isOfficer = role === ROLES.REP || role === ROLES.RECORDER || role === ROLES.ADMIN || !!me?.isRecordingBrother
+  const isOfficer = role === ROLES.REP || role === ROLES.RECORDER || role === ROLES.ADMIN || !!me?.isRecordingBrother || !!me?.holdsRepOffice
   if (!me || !isOfficer || !me.ecclesia) return null
   if (isSameEcclesia(me.ecclesia, target.ecclesia)) return { kind: 'editor' }
   const { id } = await ecclesiaInfo(me.ecclesia)

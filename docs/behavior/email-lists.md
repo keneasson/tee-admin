@@ -38,6 +38,7 @@
 | EMAIL-LISTS-10 | The card lists each of the ecclesia's lists and who is on it, from any ecclesia, with addresses masked. | ✅ `ecclesia-email-lists-route.test` |
 | EMAIL-LISTS-11 | **Remove** takes that subscription off the list; never another ecclesia's list. Adding is done from the person's profile (Manage). | ✅ `ecclesia-email-lists-route.test` |
 | EMAIL-LISTS-12 | Owner/admin change who a list is offered to on the Mailing lists page. Nobody is subscribed or unsubscribed by it. | ✅ `mailing-list-scope-edit.test` |
+| EMAIL-LISTS-14 | An RB or Rep counts as one when they hold that **office** of their own ecclesia, not only with the older stored RB mark. The same applies to editing the ecclesia page. An office at another ecclesia grants nothing. | ✅ `email-lists-access.test`, `ecclesia-permissions-offices.test` |
 | EMAIL-LISTS-13 | **Find email lists to subscribe to**: on the preferences page, typing an ecclesia's name shows its lists the person may join that aren't already shown. | ⚠️ UI only; the list data is covered by `email-lists-access.test` |
 
 ## Next

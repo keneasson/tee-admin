@@ -2,6 +2,17 @@ import { ROLES } from '@my/app/provider/auth/auth-roles'
 import { getDefaultRegion } from '@my/app/config/regions'
 import { getEcclesiaByName, getAllEcclesia } from './dynamodb/locations'
 import { personForSessionEmail } from './session-person'
+import { withOfficeDesignations } from './office-designations'
+
+/**
+ * The signed-in person, with the Recording Brother / Rep designations they
+ * hold through an OFFICE of their own ecclesia added. RB and Rep are set up as
+ * offices; the stored `isRecordingBrother` mark is the older way and still counts.
+ */
+async function officerForSessionEmail(email: string) {
+  const person = await personForSessionEmail(email)
+  return person ? withOfficeDesignations(person) : null
+}
 import { isClosedEcclesia, isSameEcclesia as sameEcclesia } from '@my/app/utils/ecclesia-name'
 
 /**
@@ -27,7 +38,7 @@ export async function checkEcclesiaEditPermission(
   }
 
   // Look up the person record to check ecclesia membership and RB designation
-  const person = await personForSessionEmail(userEmail)
+  const person = await officerForSessionEmail(userEmail)
   if (!person) {
     return false
   }
@@ -35,7 +46,7 @@ export async function checkEcclesiaEditPermission(
   const isSameEcclesia = sameEcclesia(person.ecclesia, ecclesiaName)
 
   // Legacy recorder role, or Rep of the same ecclesia
-  if ((userRole === ROLES.RECORDER || userRole === ROLES.REP) && isSameEcclesia) {
+  if ((userRole === ROLES.RECORDER || userRole === ROLES.REP || person.holdsRepOffice) && isSameEcclesia) {
     return true
   }
 
@@ -71,8 +82,8 @@ export async function checkRecordingBrotherPermission(
     return !!person && sameEcclesia(person.ecclesia, ecclesiaName)
   }
 
-  // isRecordingBrother designation — same-ecclesia only
-  const person = await personForSessionEmail(userEmail)
+  // isRecordingBrother designation (stored or office) — same-ecclesia only
+  const person = await officerForSessionEmail(userEmail)
   if (person?.isRecordingBrother && sameEcclesia(person.ecclesia, ecclesiaName)) {
     return true
   }
@@ -115,7 +126,7 @@ export async function canAuthorForEcclesia(
     return true
   }
 
-  const person = await personForSessionEmail(userEmail)
+  const person = await officerForSessionEmail(userEmail)
   if (!person) {
     return false
   }
@@ -125,7 +136,7 @@ export async function canAuthorForEcclesia(
   const isSameEcclesia = sameEcclesia(person.ecclesia, ecclesiaName)
 
   // Own ecclesia: staff roles, or the recording brother designation.
-  if (isSameEcclesia && (isStaff || person.isRecordingBrother)) {
+  if (isSameEcclesia && (isStaff || person.isRecordingBrother || person.holdsRepOffice)) {
     return true
   }
 
@@ -212,7 +223,7 @@ export async function listManageableEcclesias(
     return { all: true }
   }
 
-  const person = await personForSessionEmail(userEmail)
+  const person = await officerForSessionEmail(userEmail)
   const ecclesias = new Set<string>()
   if (!person) {
     return { all: false, ecclesias }
@@ -221,7 +232,7 @@ export async function listManageableEcclesias(
   const isStaff =
     userRole === ROLES.ADMIN || userRole === ROLES.RECORDER || userRole === ROLES.REP
 
-  if (person.ecclesia && (isStaff || person.isRecordingBrother)) {
+  if (person.ecclesia && (isStaff || person.isRecordingBrother || person.holdsRepOffice)) {
     ecclesias.add(person.ecclesia)
   }
 

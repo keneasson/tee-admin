@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   session: null as any,
   me: null as any,
   target: null as any,
+  officeRep: false,
   rows: new Map<string, string>(),
   setListSubscription: vi.fn(async () => 'subscribed'),
   setUnsubscribeAll: vi.fn(async () => {}),
@@ -16,6 +17,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/utils/auth', () => ({ auth: vi.fn(async () => h.session) }))
 vi.mock('@/utils/session-person', () => ({ personForSessionEmail: vi.fn(async () => h.me) }))
+vi.mock('@/utils/office-designations', () => ({ withOfficeDesignations: vi.fn(async (p: any) => (h.officeRep ? { ...p, holdsRepOffice: true } : p)) }))
 vi.mock('@my/app/utils/resolve-person-param', () => ({ resolvePersonParam: vi.fn(async () => h.target) }))
 vi.mock('@/utils/email/contact', () => ({ getContact: vi.fn(async () => null), setUnsubscribeAll: h.setUnsubscribeAll }))
 vi.mock('@/utils/email/ecclesia-token', () => ({ verifyEcclesiaToken: vi.fn(async () => ({ valid: false })) }))
@@ -100,6 +102,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.rows = new Map()
   h.target = null
+  h.officeRep = false
 })
 
 describe('EMAIL-LISTS: what a member sees for themselves', () => {
@@ -189,5 +192,14 @@ describe('EMAIL-LISTS: managing someone else (Manage on their profile)', () => {
     expect(v.email).toBeNull()
     expect(v.listGroups).toEqual([])
     expect((await post({ person: 'p-north', lists: { 'east-newsletter': true } })).status).toBe(409)
+  })
+
+  it('EMAIL-LISTS-14: a Rep set up through their ecclesia office (no stored mark) manages like a Rep', async () => {
+    h.target = NORTH_MEMBER
+    signIn({ personId: 'p-rep', primaryEmail: 'rep@example.org', ecclesia: 'Example East' })
+    expect((await get('?person=p-north')).status).toBe(403)
+    h.officeRep = true
+    const v = await (await get('?person=p-north')).json()
+    expect(v.managing.access).toBe('list-owner')
   })
 })
