@@ -1,12 +1,13 @@
 'use client'
 
 import React, { useCallback, useEffect, useState } from 'react'
-import { YStack, XStack, Text, Heading, Paragraph, Input, Button, Card, Spinner, TextArea } from '@my/ui'
+import { YStack, XStack, Text, Heading, Paragraph, Input, Button, Card, Spinner } from '@my/ui'
 
 /**
  * Sunday announcements doc (#376), on the ecclesia's directory page for those
- * who can edit it. Choose the Drive folder, make the key, copy the script, and
- * follow the setup steps once; after that the doc appears every Sunday at 6am.
+ * who can edit it. Press "Connect Google Drive" once; after that tee-admin
+ * makes the doc in that Drive every Sunday at 6am. Any ecclesia can connect
+ * its own Drive.
  */
 
 const INPUT_STYLE = {
@@ -16,41 +17,67 @@ const INPUT_STYLE = {
   color: '$color12',
 } as const
 
+const OUTLINE = { borderColor: '$borderColor', hoverStyle: { borderColor: '$borderColorHover' } } as const
+
+interface LastRun {
+  at: string
+  sunday: string
+  ok: boolean
+  docUrl?: string
+  created?: boolean
+  error?: string
+}
+
 interface Setting {
   ecclesia: string
   folderName: string
-  folderId: string | null
-  hasKey: boolean
-  keyCreatedAt: string | null
-  script: string
-  key?: string
+  folderUrl: string | null
+  connected: boolean
+  googleEmail: string | null
+  connectedBy: string | null
+  connectedAt: string | null
+  needsReconnect: boolean
+  lastRun: LastRun | null
+  nextSunday: string
+  result?: { ok: boolean; created?: boolean; docUrl?: string; error?: string }
 }
 
-const folderLinkOf = (id: string | null) => (id ? `https://drive.google.com/drive/folders/${id}` : '')
-
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    return false
-  }
+const OUTCOMES: Record<string, { ok: boolean; text: string }> = {
+  connected: { ok: true, text: 'Google Drive is connected, and this Sunday’s doc has been made.' },
+  'connected-no-doc': { ok: true, text: 'Google Drive is connected. This Sunday’s doc couldn’t be made yet: see below.' },
+  cancelled: { ok: false, text: 'Connecting was cancelled on Google’s screen. Nothing was changed.' },
+  'no-drive': { ok: false, text: 'Google’s screen needs the Drive box ticked. Please connect again and leave it ticked.' },
+  expired: { ok: false, text: 'That took too long or was started somewhere else. Please press Connect again.' },
+  denied: { ok: false, text: 'Permission denied.' },
+  failed: { ok: false, text: 'Connecting didn’t work. Please try again.' },
 }
+
+const day = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })
 
 export function AnnouncementsDocCard({ ecclesiaName }: { ecclesiaName: string }) {
   const url = `/api/ecclesia/${encodeURIComponent(ecclesiaName)}/announcements-doc`
   const [setting, setSetting] = useState<Setting | null>(null)
   const [hidden, setHidden] = useState(false)
   const [folderName, setFolderName] = useState('')
-  const [folderLink, setFolderLink] = useState('')
-  const [busy, setBusy] = useState<'load' | 'save' | 'key' | null>('load')
-  const [message, setMessage] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'load' | 'save' | 'make' | 'disconnect' | null>('load')
+  const [message, setMessage] = useState<{ ok: boolean; text: string; link?: string } | null>(null)
 
   const apply = useCallback((s: Setting) => {
     setSetting(s)
     setFolderName(s.folderName)
-    setFolderLink(folderLinkOf(s.folderId))
+  }, [])
+
+  useEffect(() => {
+    // The outcome Google's round trip came back with, shown once.
+    const params = new URLSearchParams(window.location.search)
+    const outcome = params.get('announcements')
+    if (outcome && OUTCOMES[outcome]) {
+      setMessage(OUTCOMES[outcome])
+      params.delete('announcements')
+      const rest = params.toString()
+      window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`)
+    }
   }, [])
 
   useEffect(() => {
@@ -65,7 +92,7 @@ export function AnnouncementsDocCard({ ecclesiaName }: { ecclesiaName: string })
         }
         apply(await res.json())
       } catch {
-        if (!cancelled) setError('Could not load the announcements setting.')
+        if (!cancelled) setMessage({ ok: false, text: 'Could not load the announcements setting.' })
       } finally {
         if (!cancelled) setBusy(null)
       }
@@ -75,9 +102,8 @@ export function AnnouncementsDocCard({ ecclesiaName }: { ecclesiaName: string })
     }
   }, [url, apply])
 
-  const send = async (method: 'PUT' | 'POST', body?: object) => {
-    setBusy(method === 'PUT' ? 'save' : 'key')
-    setError(null)
+  const call = async (method: 'PUT' | 'POST' | 'DELETE', kind: 'save' | 'make' | 'disconnect', body?: object) => {
+    setBusy(kind)
     setMessage(null)
     try {
       const res = await fetch(url, {
@@ -86,14 +112,23 @@ export function AnnouncementsDocCard({ ecclesiaName }: { ecclesiaName: string })
         ...(body ? { body: JSON.stringify(body) } : {}),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        setError(data?.error || 'That didn’t work. Please try again.')
+      if (data?.ecclesia) apply(data)
+      if (kind === 'make' && data?.result) {
+        const r = data.result
+        setMessage(
+          r.ok
+            ? { ok: true, text: r.created ? 'This Sunday’s doc has been made.' : 'This Sunday’s doc was already there; it was left as it is.', link: r.docUrl }
+            : { ok: false, text: r.error || 'The doc couldn’t be made.' }
+        )
         return
       }
-      apply(data)
-      setMessage(method === 'PUT' ? 'Saved.' : 'New key made. Copy the script now: the key is only shown this once.')
+      if (!res.ok) {
+        setMessage({ ok: false, text: data?.error || 'That didn’t work. Please try again.' })
+        return
+      }
+      setMessage({ ok: true, text: kind === 'save' ? 'Saved.' : 'Google Drive is disconnected. No more docs will be made.' })
     } catch {
-      setError('That didn’t work. Please try again.')
+      setMessage({ ok: false, text: 'That didn’t work. Please try again.' })
     } finally {
       setBusy(null)
     }
@@ -103,99 +138,137 @@ export function AnnouncementsDocCard({ ecclesiaName }: { ecclesiaName: string })
 
   if (!setting) {
     return (
-      <Card padding="$4" margin="$4" bordered>
-        {error ? <Text color="$red10">{error}</Text> : <Spinner size="small" width={20} height={20} />}
+      <Card id="announcements-doc" padding="$4" margin="$4" bordered>
+        {message ? <Text color="$red10">{message.text}</Text> : <Spinner size="small" width={20} height={20} />}
       </Card>
     )
   }
 
-  const keyShown = Boolean(setting.key)
+  const connect = () => {
+    window.location.href = `${url}/connect`
+  }
+  const folderChanged = folderName.trim() !== setting.folderName
+  const last = setting.lastRun
 
   return (
-    <Card padding="$4" margin="$4" bordered>
+    <Card id="announcements-doc" padding="$4" margin="$4" bordered>
       <YStack gap="$3">
         <Heading size="$6">Sunday announcements doc</Heading>
         <Paragraph color="$gray11">
-          Every Sunday at 6am, a Google Doc called “Announcements” with that Sunday’s date is made in your Google
-          Drive, with this week’s and next week’s arrangements and the notices already laid out.
+          Every Sunday at 6am, tee-admin makes a Google Doc called “Announcements” with that Sunday’s date, with this
+          week’s and next week’s arrangements and the notices already laid out.
         </Paragraph>
 
-        <YStack gap="$2">
-          <Text fontWeight="700">Folder in your Google Drive</Text>
-          <Input
-            {...INPUT_STYLE}
-            value={folderName}
-            onChangeText={setFolderName}
-            placeholder="TEE announcements"
-            aria-label="Folder name"
-          />
-          <Text fontSize="$2" color="$gray11">
-            The folder is made at the top of your My Drive the first time, if it isn’t there yet.
-          </Text>
-          <Input
-            {...INPUT_STYLE}
-            value={folderLink}
-            onChangeText={setFolderLink}
-            placeholder="Or paste a folder link (optional)"
-            aria-label="Folder link (optional)"
-          />
-          <XStack>
-            <Button
-              variant="action"
-              onPress={() => send('PUT', { folderName, folderLink })}
-              disabled={busy !== null || !folderName.trim()}
-            >
-              {busy === 'save' ? 'Saving…' : 'Save folder'}
-            </Button>
-          </XStack>
-        </YStack>
+        {setting.connected ? (
+          <YStack gap="$1">
+            <Text fontWeight="700">{setting.needsReconnect ? 'Google Drive needs connecting again' : 'Google Drive is connected'}</Text>
+            <Text color="$gray11">
+              {`Docs go in ${setting.googleEmail ? `${setting.googleEmail}’s` : 'the connected'} Google Drive`}
+              {setting.connectedBy ? `, connected by ${setting.connectedBy}` : ''}
+              {setting.connectedAt ? ` on ${new Date(setting.connectedAt).toLocaleDateString()}` : ''}.
+            </Text>
+            {setting.needsReconnect ? (
+              <Text color="$red10">
+                Google stopped accepting the permission, so no doc can be made until it’s connected again.
+              </Text>
+            ) : (
+              <Text color="$gray11">{`Next doc: ${day(setting.nextSunday)}, 6am.`}</Text>
+            )}
+          </YStack>
+        ) : (
+          <YStack gap="$1">
+            <Text color="$gray11">
+              Press Connect once and allow access on Google’s screen. tee-admin can only see and change the files it makes
+              itself (the folder and the docs), never anything else in your Drive.
+            </Text>
+          </YStack>
+        )}
 
         <YStack gap="$2">
-          <Text fontWeight="700">Key</Text>
-          <Text fontSize="$2" color="$gray11">
-            {setting.hasKey
-              ? `A key was made${setting.keyCreatedAt ? ` on ${new Date(setting.keyCreatedAt).toLocaleDateString()}` : ''}. Making a new one stops the old one working.`
-              : 'The script needs a key to fetch your announcements. It only fetches these announcements.'}
-          </Text>
-          <XStack>
-            <Button variant="action" onPress={() => send('POST')} disabled={busy !== null}>
-              {busy === 'key' ? 'Making…' : setting.hasKey ? 'Make a new key' : 'Make a key'}
+          <Text fontWeight="700">Folder</Text>
+          {setting.folderUrl ? (
+            <Text>
+              <a href={setting.folderUrl} target="_blank" rel="noreferrer">
+                {setting.folderName}
+              </a>
+              {' at the top of My Drive'}
+            </Text>
+          ) : (
+            <Text fontSize="$2" color="$gray11">
+              Made at the top of My Drive with the first doc.
+            </Text>
+          )}
+          <XStack gap="$2" alignItems="center" flexWrap="wrap">
+            <Input
+              {...INPUT_STYLE}
+              flex={1}
+              minWidth={200}
+              value={folderName}
+              onChangeText={setFolderName}
+              placeholder="TEE announcements"
+              aria-label="Folder name"
+            />
+            <Button {...OUTLINE} onPress={() => call('PUT', 'save', { folderName })} disabled={busy !== null || !folderName.trim() || !folderChanged}>
+              {busy === 'save' ? 'Saving…' : 'Save name'}
             </Button>
           </XStack>
+          {folderChanged && setting.folderUrl ? (
+            <Text fontSize="$2" color="$gray11">
+              A new folder with this name is made for the next doc; the old folder and its docs stay where they are.
+            </Text>
+          ) : null}
         </YStack>
 
-        {message ? <Text color="$green10">{message}</Text> : null}
-        {error ? <Text color="$red10">{error}</Text> : null}
+        {last ? (
+          <YStack gap="$1">
+            <Text fontWeight="700">Last doc</Text>
+            {last.ok ? (
+              <Text>
+                {`${day(last.sunday)}: `}
+                {last.docUrl ? (
+                  <a href={last.docUrl} target="_blank" rel="noreferrer">
+                    open the doc
+                  </a>
+                ) : (
+                  'made'
+                )}
+              </Text>
+            ) : (
+              <Text color="$red10">{`${day(last.sunday)}: ${last.error || 'not made'}`}</Text>
+            )}
+          </YStack>
+        ) : null}
 
-        <YStack gap="$2">
-          <Text fontWeight="700">The script</Text>
-          <Text fontSize="$2" color="$gray11">
-            {keyShown
-              ? 'Your new key is already filled in below.'
-              : 'Make a key first: the script below has a space for it, and the key is only shown right after it’s made.'}
+        {message ? (
+          <Text color={message.ok ? '$green10' : '$red10'}>
+            {message.text}
+            {message.link ? (
+              <>
+                {' '}
+                <a href={message.link} target="_blank" rel="noreferrer">
+                  Open it
+                </a>
+              </>
+            ) : null}
           </Text>
-          <TextArea {...INPUT_STYLE} value={setting.script} editable={false} minHeight={160} fontFamily="$mono" fontSize="$2" />
-          <XStack>
-            <Button
-              onPress={async () => setMessage((await copy(setting.script)) ? 'Script copied.' : 'Select the script and copy it.')}
-              borderColor="$borderColor"
-              hoverStyle={{ borderColor: '$borderColorHover' }}
-            >
-              Copy script
+        ) : null}
+
+        <XStack gap="$2" flexWrap="wrap">
+          {!setting.connected || setting.needsReconnect ? (
+            <Button variant="action" onPress={connect} disabled={busy !== null}>
+              {setting.connected ? 'Connect Google Drive again' : 'Connect Google Drive'}
             </Button>
-          </XStack>
-        </YStack>
-
-        <YStack gap="$1">
-          <Text fontWeight="700">Setting it up (once)</Text>
-          <Text>1. Make a key, then press Copy script.</Text>
-          <Text>2. Go to script.google.com, signed in to the Google account whose Drive should hold the docs, and choose New project.</Text>
-          <Text>3. Delete what’s there, paste the script, and save (name it “Sunday announcements”).</Text>
-          <Text>4. In the toolbar, choose “setup” and press Run. Google asks you to allow access: allow it.</Text>
-          <Text>
-            {`5. This Sunday’s doc appears in ${setting.folderId ? 'the folder you linked' : `the “${setting.folderName}” folder`} straight away. From then on, one is made every Sunday at 6am.`}
-          </Text>
-        </YStack>
+          ) : (
+            <Button variant="action" onPress={() => call('POST', 'make')} disabled={busy !== null}>
+              {busy === 'make' ? 'Making…' : 'Make this Sunday’s doc now'}
+            </Button>
+          )}
+          {setting.connected ? (
+            <Button {...OUTLINE} onPress={() => call('DELETE', 'disconnect')} disabled={busy !== null}>
+              {busy === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
+            </Button>
+          ) : null}
+        </XStack>
       </YStack>
     </Card>
   )

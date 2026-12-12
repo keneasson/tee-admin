@@ -79,6 +79,7 @@ export const KEYS = {
   editRequestsBy: (email: string) => `EDITREQBY#${lower(email)}`,
   contactRequestsBy: (email: string) => `CONTACTREQBY#${lower(email)}`,
   youtubeOAuthAll: () => 'OAUTH#youtube',
+  announcementsDriveAll: () => 'ANNOUNCEMENTS_DRIVE',
   webAnalytics: () => 'ANALYTICS#WEB',
   speakerInvites: (ecclesia: string) => `SPEAKER_INVITES#${ecclesia}`,
   ecclesiaSchedules: (ecclesiaId: string) => `ECCLESIA_SCHEDULES#${ecclesiaId}`,
@@ -274,6 +275,14 @@ export const PATTERNS = {
     pk: () => KEYS.youtubeOAuthAll(),
     shape: 'OAUTH#youtube / USER#<email>',
     writer: 'packages/app/provider/dynamodb/repositories/youtube-oauth-repository.ts',
+  } as AccessPattern<void>,
+
+  // Sunday announcements doc: every ecclesia with a connected Google Drive (#376)
+  announcementsDriveAll: {
+    name: 'announcementsDriveAll', ...onAdmin('gsi4'),
+    pk: () => KEYS.announcementsDriveAll(),
+    shape: 'ANNOUNCEMENTS_DRIVE / <ecclesia>',
+    writer: 'packages/app/provider/dynamodb/repositories/announcements-doc-repository.ts',
   } as AccessPattern<void>,
 
   // Mailing lists (LIST#<id> / DETAILS) and subscriptions (PERSON#<id> / SUB#<listId>#<emailId>)
@@ -513,5 +522,6 @@ export const ENTRIES = {
   contactRequest: (r: { requesterEmail: string; createdAt: string; requestId: string }) =>
     patternEntry(PATTERNS.contactRequestsByRequester, { email: r.requesterEmail }, `${r.createdAt}#${r.requestId}`),
   youtubeOAuth: (t: { pkey: string }) => patternEntry(PATTERNS.youtubeOAuthAll, undefined, t.pkey),
+  announcementsDrive: (a: { ecclesia: string }) => patternEntry(PATTERNS.announcementsDriveAll, undefined, a.ecclesia),
   otp: (t: { email: string; createdAt: string }) => patternEntry(PATTERNS.otpByEmail, { email: t.email }, t.createdAt),
 } as const

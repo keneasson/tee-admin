@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 /**
- * The Sunday announcements doc APIs (#376): the script's endpoint (key → only
- * its ecclesia) and the ecclesia setting (who may change it, key shown once,
- * a new key retires the old). DynamoDB is an in-memory table; the doc builder's
- * data gathering is stubbed. Placeholders only.
+ * The Sunday announcements doc with a connected Google Drive (#376): who may
+ * see and change the setting, connecting (signed state + browser nonce + same
+ * person), the permission stored encrypted, making the doc (never twice),
+ * Google refusing (card + ONE email), disconnecting, and the Sunday 6am job.
+ * DynamoDB is an in-memory table; Google and SES are stubbed. Placeholders only.
  */
 
 const h = vi.hoisted(() => ({
@@ -12,6 +13,11 @@ const h = vi.hoisted(() => ({
   session: null as any,
   canEdit: true,
   built: [] as Array<{ ecclesia: string; sunday: string }>,
+  driveDocs: new Map<string, string>(), // `${folderId}|${title}` → docId
+  driveFail: null as null | 'disconnected' | 'error',
+  revoked: [] as string[],
+  emails: [] as Array<{ to: string; subject: string }>,
+  exchanged: { refreshToken: 'refresh-token-placeholder', googleEmail: 'drive-owner@example.test' },
 }))
 const k = (pkey: string, skey: string) => `${pkey}|${skey}`
 
@@ -30,6 +36,11 @@ vi.mock('@aws-sdk/lib-dynamodb', () => {
             h.items.delete(k(params.Key.pkey, params.Key.skey))
             return {}
           }
+          if (type === 'QueryCommand') {
+            const pk = params.ExpressionAttributeValues[':apPk']
+            const attr = params.IndexName ? `${params.IndexName}pk` : 'pkey'
+            return { Items: [...h.items.values()].filter((i) => i[attr] === pk) }
+          }
           return {}
         }),
       })),
@@ -43,8 +54,13 @@ vi.mock('@aws-sdk/lib-dynamodb', () => {
     BatchWriteCommand: cmd('BatchWriteCommand'),
   }
 })
+// Real requests/responses: redirects, cookies and nextUrl are part of what's tested.
+vi.mock('next/server', async () => await vi.importActual('next/server'))
 vi.mock('@aws-sdk/client-dynamodb', () => ({ DynamoDBClient: vi.fn() }))
-vi.mock('@/utils/auth', () => ({ auth: async () => h.session }))
+vi.mock('@/utils/auth', () => ({
+  auth: async () => h.session,
+  handlers: { GET: async () => new Response('nextauth sign-in'), POST: async () => new Response('nextauth') },
+}))
 vi.mock('@/utils/ecclesia-permissions', () => ({ checkEcclesiaEditPermission: async () => h.canEdit }))
 vi.mock('@/utils/dynamodb/locations', () => ({
   getEcclesiaByName: async (name: string) =>
@@ -53,138 +69,256 @@ vi.mock('@/utils/dynamodb/locations', () => ({
 vi.mock('@/utils/announcements/sunday-doc-data', () => ({
   buildSundayDocFor: async (ecclesia: string, sunday: string) => {
     h.built.push({ ecclesia, sunday })
-    return { title: `Announcements for ${ecclesia}`, sunday, paragraphs: [{ style: 'normal', text: ecclesia }] }
+    return { title: `Announcements for ${ecclesia} ${sunday}`, sunday, paragraphs: [{ style: 'normal', text: ecclesia }] }
   },
 }))
+vi.mock('@/utils/email/sesClient', () => ({
+  sendEmail: async (e: any) => {
+    h.emails.push({ to: e.to, subject: e.subject })
+  },
+}))
+vi.mock('@/utils/announcements/drive', async () => {
+  class DriveDisconnectedError extends Error {}
+  return {
+    CALLBACK_PATH: '/api/auth/callback/google',
+    DriveDisconnectedError,
+    driveConsentUrl: (origin: string, state: string) =>
+      `https://accounts.google.test/o/oauth2/auth?redirect_uri=${encodeURIComponent(origin + '/api/auth/callback/google')}&state=${encodeURIComponent(state)}`,
+    exchangeCode: async () => ({ ...h.exchanged }),
+    revokeToken: async (t: string) => {
+      h.revoked.push(t)
+    },
+    folderUrl: (id: string) => `https://drive.test/folders/${id}`,
+    createDocInDrive: async (token: string, doc: { title: string; folderId?: string; folderName: string }) => {
+      if (token !== h.exchanged.refreshToken) throw new DriveDisconnectedError()
+      if (h.driveFail === 'disconnected') throw new DriveDisconnectedError()
+      if (h.driveFail === 'error') throw new Error('drive is down')
+      const folderId = doc.folderId || `folder-${doc.folderName}`
+      const key = `${folderId}|${doc.title}`
+      const existing = h.driveDocs.get(key)
+      if (existing) return { docId: existing, docUrl: `https://docs.test/${existing}`, folderId, created: false }
+      const id = `doc${h.driveDocs.size + 1}`
+      h.driveDocs.set(key, id)
+      return { docId: id, docUrl: `https://docs.test/${id}`, folderId, created: true }
+    },
+  }
+})
 
-import { GET as scriptGET } from '@/app/api/announcements/sunday-doc/route'
-import { GET as settingGET, PUT as settingPUT, POST as settingPOST } from '@/app/api/ecclesia/[name]/announcements-doc/route'
-import { announcementsDocRepository, announcementsKeyPk } from '@my/app/provider/dynamodb/repositories/announcements-doc-repository'
-import { hashAnnouncementsKey } from '@/utils/announcements/settings'
+import { GET as settingGET, PUT as settingPUT, POST as settingPOST, DELETE as settingDELETE } from '@/app/api/ecclesia/[name]/announcements-doc/route'
+import { GET as connectGET } from '@/app/api/ecclesia/[name]/announcements-doc/connect/route'
+import { GET as callbackGET } from '@/app/api/auth/[...nextauth]/route'
+import { GET as cronGET } from '@/app/api/cron/sunday-announcements/route'
+import { announcementsDocRepository, announcementsDocPk } from '@my/app/provider/dynamodb/repositories/announcements-doc-repository'
+import { runSundayJob } from '@/utils/announcements/run'
+import { openToken, sealToken, signState, verifyState, newConnectState, CONNECT_COOKIE } from '@/utils/announcements/drive-secrets'
+import { NextRequest } from 'next/server'
 
+process.env.AUTH_SECRET = 'test-auth-secret-placeholder'
+process.env.EMAIL_SENDER_SECRET = 'cron-secret-placeholder'
+
+const HOME = 'Home Test Ecclesia'
+const ORIGIN = 'https://site.example.test'
 const params = (name: string) => ({ params: Promise.resolve({ name: encodeURIComponent(name) }) })
-const req = (url: string, init: RequestInit = {}) => new Request(url, init) as any
-const callScript = (key?: string, query = '') =>
-  scriptGET(req(`https://x.test/api/announcements/sunday-doc${query}`, key ? { headers: { Authorization: `Bearer ${key}` } } : {}))
-
-async function makeKey(ecclesia: string): Promise<string> {
-  const res = await settingPOST(req('https://x.test', { method: 'POST' }), params(ecclesia))
-  expect(res.status).toBe(200)
-  return (await res.json()).key
+const req = (url: string, init: RequestInit & { cookie?: string } = {}) => {
+  const headers = new Headers(init.headers)
+  if (init.cookie) headers.set('cookie', init.cookie)
+  return new NextRequest(url, { ...init, headers } as any)
 }
+const settingsItem = (e = HOME) => h.items.get(k(announcementsDocPk(e), 'SETTINGS'))
+
+/** The whole Connect round trip; returns the final redirect. */
+async function connect(ecclesia = HOME) {
+  const start = await connectGET(req(`${ORIGIN}/api/ecclesia/x/announcements-doc/connect`), params(ecclesia))
+  expect(start.status).toBe(307)
+  const google = new URL(start.headers.get('location')!)
+  const state = google.searchParams.get('state')!
+  const nonce = start.cookies.get(CONNECT_COOKIE)!.value
+  return callbackGET(req(`${ORIGIN}/api/auth/callback/google?code=abc&state=${encodeURIComponent(state)}`, { cookie: `${CONNECT_COOKIE}=${nonce}` }))
+}
+const outcome = (res: Response) => new URL(res.headers.get('location')!).searchParams.get('announcements')
 
 beforeEach(() => {
   h.items.clear()
   h.built.length = 0
+  h.driveDocs.clear()
+  h.revoked.length = 0
+  h.emails.length = 0
+  h.driveFail = null
   h.canEdit = true
   h.session = { user: { email: 'rb@example.test', role: 'member' } }
 })
 
-describe('the script endpoint', () => {
-  it('no key → 401; a made-up or malformed key → 404', async () => {
-    expect((await callScript()).status).toBe(401)
-    expect((await callScript('sa_' + 'x'.repeat(43))).status).toBe(404)
-    expect((await callScript('not-a-key')).status).toBe(404)
-    expect(h.built).toHaveLength(0)
+describe('who may see and change it', () => {
+  it('signed out or guest → 404; a member who can’t edit → "Permission denied"', async () => {
+    h.session = null
+    expect((await settingGET(req(ORIGIN), params(HOME))).status).toBe(404)
+    expect((await connectGET(req(ORIGIN), params(HOME))).status).toBe(404)
+    h.session = { user: { email: 'guest@example.test', role: 'guest' } }
+    expect((await settingPOST(req(ORIGIN, { method: 'POST' }), params(HOME))).status).toBe(404)
+    h.session = { user: { email: 'member@example.test', role: 'member' } }
+    h.canEdit = false
+    for (const res of [
+      await settingGET(req(ORIGIN), params(HOME)),
+      await settingPOST(req(ORIGIN, { method: 'POST' }), params(HOME)),
+      await settingDELETE(req(ORIGIN, { method: 'DELETE' }), params(HOME)),
+      await connectGET(req(ORIGIN), params(HOME)),
+    ]) {
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: 'Permission denied' })
+    }
   })
 
-  it('a key returns ONLY its own ecclesia, with its folder', async () => {
-    const home = await makeKey('Home Test Ecclesia')
-    const other = await makeKey('Other Test Ecclesia')
-    await settingPUT(
-      req('https://x.test', { method: 'PUT', body: JSON.stringify({ folderName: 'Other folder' }) }),
-      params('Other Test Ecclesia')
-    )
-
-    const a = await (await callScript(home, '?sunday=2026-12-13')).json()
-    expect(a).toMatchObject({ ecclesia: 'Home Test Ecclesia', sunday: '2026-12-13', folderName: 'Announcements' })
-    expect(a.folderId).toBeUndefined()
-    const b = await (await callScript(other, '?sunday=2026-12-13')).json()
-    expect(b).toMatchObject({ ecclesia: 'Other Test Ecclesia', folderName: 'Other folder' })
-    expect(h.built.map((x) => x.ecclesia)).toEqual(['Home Test Ecclesia', 'Other Test Ecclesia'])
-  })
-
-  it('a day that is not a Sunday → 400; no day → the coming Sunday', async () => {
-    const key = await makeKey('Home Test Ecclesia')
-    expect((await callScript(key, '?sunday=2026-12-14')).status).toBe(400)
-    const res = await callScript(key)
-    expect(res.status).toBe(200)
-    const { sunday } = await res.json()
-    expect(new Date(`${sunday}T12:00:00Z`).getUTCDay()).toBe(0)
-  })
-
-  it('a replaced key stops working; the new one works', async () => {
-    const first = await makeKey('Home Test Ecclesia')
-    const second = await makeKey('Home Test Ecclesia')
-    expect((await callScript(first, '?sunday=2026-12-13')).status).toBe(404)
-    expect((await callScript(second, '?sunday=2026-12-13')).status).toBe(200)
-    expect(h.items.has(k(announcementsKeyPk(hashAnnouncementsKey(first)), 'KEY'))).toBe(false)
-  })
-
-  it('a leftover lookup for a replaced key never works', async () => {
-    const first = await makeKey('Home Test Ecclesia')
-    await makeKey('Home Test Ecclesia')
-    // Simulate a half-finished replace that left the old lookup behind.
-    h.items.set(k(announcementsKeyPk(hashAnnouncementsKey(first)), 'KEY'), {
-      pkey: announcementsKeyPk(hashAnnouncementsKey(first)),
-      skey: 'KEY',
-      ecclesia: 'Home Test Ecclesia',
-    })
-    expect(await announcementsDocRepository.ecclesiaForKeyHash(hashAnnouncementsKey(first))).toBeNull()
+  it('an unknown ecclesia → 404', async () => {
+    expect((await settingGET(req(ORIGIN), params('Nowhere'))).status).toBe(404)
   })
 })
 
-describe('the ecclesia setting', () => {
-  it('signed out or guest → 404; a member who cannot edit → Permission denied', async () => {
-    h.session = null
-    expect((await settingGET(req('https://x.test'), params('Home Test Ecclesia'))).status).toBe(404)
-    h.session = { user: { email: 'g@example.test', role: 'guest' } }
-    expect((await settingGET(req('https://x.test'), params('Home Test Ecclesia'))).status).toBe(404)
-    h.session = { user: { email: 'm@example.test', role: 'member' } }
+describe('connecting Google Drive', () => {
+  it('sends the person to Google with this site’s callback and a signed state', async () => {
+    const res = await connectGET(req(`${ORIGIN}/x`), params(HOME))
+    const url = new URL(res.headers.get('location')!)
+    expect(url.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/callback/google`)
+    const state = verifyState(url.searchParams.get('state'))
+    expect(state).toMatchObject({ ecclesia: HOME, email: 'rb@example.test' })
+    expect(res.cookies.get(CONNECT_COOKIE)?.value).toBe(state!.nonce)
+  })
+
+  it('connects, stores the permission ENCRYPTED, and makes this Sunday’s doc straight away', async () => {
+    const res = await connect()
+    expect(outcome(res)).toBe('connected')
+    const item = settingsItem()
+    expect(item.drive).toMatchObject({ googleEmail: 'drive-owner@example.test', connectedBy: 'rb@example.test' })
+    expect(JSON.stringify(item)).not.toContain('refresh-token-placeholder')
+    expect(openToken(item.drive.tokenSealed)).toBe('refresh-token-placeholder')
+    expect(item.gsi4pk).toBe('ANNOUNCEMENTS_DRIVE')
+    expect(item.folderId).toBe('folder-Announcements')
+    expect(h.built).toHaveLength(1)
+
+    const view = await (await settingGET(req(ORIGIN), params(HOME))).json()
+    expect(view).toMatchObject({ connected: true, googleEmail: 'drive-owner@example.test', needsReconnect: false })
+    expect(JSON.stringify(view)).not.toContain('tokenSealed')
+    expect(view.lastRun).toMatchObject({ ok: true, created: true })
+  })
+
+  it('refuses a forged, expired, other-browser or other-person callback', async () => {
+    const good = newConnectState(HOME, 'rb@example.test')
+    const cb = (state: string, cookie?: string) =>
+      callbackGET(req(`${ORIGIN}/api/auth/callback/google?code=abc&state=${encodeURIComponent(state)}`, cookie ? { cookie } : {}))
+
+    // A forged or expired state isn't a Connect return at all: sign-in gets it, and nothing is saved.
+    expect(await (await cb('forged.state', `${CONNECT_COOKIE}=${good.nonce}`)).text()).toBe('nextauth sign-in')
+    expect(await (await cb(signState({ ...good, exp: Date.now() - 1 }), `${CONNECT_COOKIE}=${good.nonce}`)).text()).toBe('nextauth sign-in')
+    expect(outcome(await cb(signState(good)))).toBe('expired') // no cookie: another browser
+    h.session = { user: { email: 'someone-else@example.test', role: 'member' } }
+    expect(outcome(await cb(signState(good), `${CONNECT_COOKIE}=${good.nonce}`))).toBe('expired')
+    h.session = { user: { email: 'rb@example.test', role: 'member' } }
     h.canEdit = false
-    const res = await settingPOST(req('https://x.test', { method: 'POST' }), params('Home Test Ecclesia'))
-    expect(res.status).toBe(403)
-    expect(await res.json()).toEqual({ error: 'Permission denied' })
-    expect(h.items.size).toBe(0)
+    expect(outcome(await cb(signState(good), `${CONNECT_COOKIE}=${good.nonce}`))).toBe('denied')
+    expect(settingsItem()).toBeUndefined()
   })
 
-  it('unknown ecclesia → 404', async () => {
-    expect((await settingGET(req('https://x.test'), params('Nowhere'))).status).toBe(404)
+  it('an ordinary Google sign-in still goes to sign-in, untouched', async () => {
+    const res = await callbackGET(req(`${ORIGIN}/api/auth/callback/google?code=abc&state=nextauth-own-state`))
+    expect(await res.text()).toBe('nextauth sign-in')
+    const forged = await callbackGET(req(`${ORIGIN}/api/auth/callback/google?code=abc&state=${encodeURIComponent('e30.bad-signature')}`))
+    expect(await forged.text()).toBe('nextauth sign-in')
+    expect(settingsItem()).toBeUndefined()
   })
 
-  it('the key is shown once (in the POST answer, filled into the script), never by GET; only its hash is stored', async () => {
-    const res = await settingPOST(req('https://x.test', { method: 'POST' }), params('Home Test Ecclesia'))
-    const body = await res.json()
-    expect(body.key).toMatch(/^sa_/)
-    expect(body.script).toContain(`'${body.key}'`)
-    expect(body.hasKey).toBe(true)
-
-    const later = await (await settingGET(req('https://x.test'), params('Home Test Ecclesia'))).json()
-    expect(later.key).toBeUndefined()
-    expect(later.script).not.toContain(body.key)
-    expect(later.hasKey).toBe(true)
-    expect(JSON.stringify([...h.items.values()])).not.toContain(body.key)
-  })
-
-  it('folder: name required; an optional link gives the id; clearing the link clears the id', async () => {
-    const put = (b: object) =>
-      settingPUT(req('https://x.test', { method: 'PUT', body: JSON.stringify(b) }), params('Home Test Ecclesia'))
-    expect((await put({ folderName: '  ' })).status).toBe(400)
-    expect((await put({ folderName: 'F', folderLink: 'not a link' })).status).toBe(400)
-    const withLink = await (await put({ folderName: 'F', folderLink: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMn' })).json()
-    expect(withLink).toMatchObject({ folderName: 'F', folderId: '1AbCdEfGhIjKlMn' })
-    const cleared = await (await put({ folderName: 'G', folderLink: '' })).json()
-    expect(cleared).toMatchObject({ folderName: 'G', folderId: null })
-  })
-
-  it('saving the folder keeps the key working', async () => {
-    const key = await makeKey('Home Test Ecclesia')
-    await settingPUT(
-      req('https://x.test', { method: 'PUT', body: JSON.stringify({ folderName: 'Renamed' }) }),
-      params('Home Test Ecclesia')
+  it('cancelled on Google’s screen → nothing saved', async () => {
+    const s = newConnectState(HOME, 'rb@example.test')
+    const res = await callbackGET(
+      req(`${ORIGIN}/api/auth/callback/google?error=access_denied&state=${encodeURIComponent(signState(s))}`, { cookie: `${CONNECT_COOKIE}=${s.nonce}` })
     )
-    const res = await callScript(key, '?sunday=2026-12-13')
-    expect(res.status).toBe(200)
-    expect((await res.json()).folderName).toBe('Renamed')
+    expect(outcome(res)).toBe('cancelled')
+    expect(settingsItem()).toBeUndefined()
+  })
+})
+
+describe('making the doc', () => {
+  it('"Make this Sunday’s doc now" never makes two', async () => {
+    await connect()
+    const again = await (await settingPOST(req(ORIGIN, { method: 'POST' }), params(HOME))).json()
+    expect(again.result).toMatchObject({ ok: true, created: false })
+    expect(h.driveDocs.size).toBe(1)
+  })
+
+  it('not connected → says so, makes nothing', async () => {
+    const res = await settingPOST(req(ORIGIN, { method: 'POST' }), params(HOME))
+    expect(res.status).toBe(409)
+    expect((await res.json()).result.ok).toBe(false)
+    expect(h.built).toHaveLength(0)
+  })
+
+  it('Google refuses → the card says connect again, and ONE email goes to whoever connected', async () => {
+    await connect()
+    h.driveFail = 'disconnected'
+    await settingPOST(req(ORIGIN, { method: 'POST' }), params(HOME))
+    await settingPOST(req(ORIGIN, { method: 'POST' }), params(HOME))
+    const view = await (await settingGET(req(ORIGIN), params(HOME))).json()
+    expect(view.needsReconnect).toBe(true)
+    expect(view.lastRun.ok).toBe(false)
+    expect(h.emails).toEqual([{ to: 'rb@example.test', subject: expect.stringContaining('connect Google Drive again') }])
+
+    // Connecting again clears it.
+    h.driveFail = null
+    await connect()
+    expect((await (await settingGET(req(ORIGIN), params(HOME))).json()).needsReconnect).toBe(false)
+  })
+
+  it('a renamed folder means a new folder next time', async () => {
+    await connect()
+    await settingPUT(req(ORIGIN, { method: 'PUT', body: JSON.stringify({ folderName: 'Renamed' }) }), params(HOME))
+    expect(settingsItem().folderId).toBeUndefined()
+    await settingPOST(req(ORIGIN, { method: 'POST' }), params(HOME))
+    expect(settingsItem().folderId).toBe('folder-Renamed')
+  })
+})
+
+describe('disconnecting', () => {
+  it('forgets the permission, tells Google, and the Sunday job skips it', async () => {
+    await connect()
+    const res = await settingDELETE(req(ORIGIN, { method: 'DELETE' }), params(HOME))
+    expect((await res.json()).connected).toBe(false)
+    expect(h.revoked).toEqual(['refresh-token-placeholder'])
+    expect(settingsItem().drive).toBeUndefined()
+    expect(settingsItem().gsi4pk).toBeUndefined()
+    expect(await announcementsDocRepository.listConnected()).toEqual([])
+  })
+})
+
+describe('the Sunday job', () => {
+  it('needs the cron secret', async () => {
+    expect((await cronGET(req(`${ORIGIN}/api/cron/sunday-announcements`))).status).toBe(401)
+    const ok = await cronGET(req(`${ORIGIN}/api/cron/sunday-announcements`, { headers: { authorization: 'Bearer cron-secret-placeholder' } }))
+    expect(ok.status).toBe(200)
+  })
+
+  it('only at 6am Toronto on a Sunday, for every connected ecclesia, each in its own Drive', async () => {
+    await connect(HOME)
+    await connect('Other Test Ecclesia')
+    h.built.length = 0
+
+    expect((await runSundayJob(new Date('2026-12-13T10:00:00Z'))).ran).toBe(false) // 5am EST
+    expect((await runSundayJob(new Date('2026-12-14T11:00:00Z'))).ran).toBe(false) // Monday
+    const out = await runSundayJob(new Date('2026-12-13T11:00:00Z')) // 6am EST
+    expect(out.ran).toBe(true)
+    expect(out.results.map((r) => [r.ecclesia, r.sunday, r.ok])).toEqual([
+      [HOME, '2026-12-13', true],
+      ['Other Test Ecclesia', '2026-12-13', true],
+    ])
+    // Summer: 10:00 UTC is 6am.
+    expect((await runSundayJob(new Date('2026-07-05T10:00:00Z'))).ran).toBe(true)
+  })
+})
+
+describe('secrets', () => {
+  it('a sealed token opens only untouched and under the same secret', () => {
+    const sealed = sealToken('abc')
+    expect(sealed).not.toContain('abc')
+    expect(openToken(sealed)).toBe('abc')
+    expect(openToken(sealed.slice(0, -2) + 'xx')).toBeNull()
+    expect(openToken(sealed, { AUTH_SECRET: 'another-secret' })).toBeNull()
+    expect(openToken(undefined)).toBeNull()
   })
 })
