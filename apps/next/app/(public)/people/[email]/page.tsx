@@ -968,6 +968,11 @@ export default function MemberProfilePage() {
                 onDecline={handleDeclineConnection}
               />
             </XStack>
+
+            {/* Their email lists + Manage, even when their details are private to
+                you: RBs, Reps and admins must still be able to add or remove
+                them (EMAIL-LISTS). Renders nothing for anyone else. */}
+            {!isOwnProfile && profile.personId ? <MemberSubscriptions personId={profile.personId} /> : null}
           </YStack>
         </Section>
       </Wrapper>

@@ -245,6 +245,8 @@ export async function GET(
       // stripped from `profile.emails` below, which is what the Email section
       // displays.
       email: targetPerson.primaryEmail,
+      // Not personal data: the page and Manage links are addressed by it.
+      personId: targetPerson.personId,
       name: displayName,
       ecclesia: targetPerson.ecclesia,
       isPrivate: isFullyPrivate,
