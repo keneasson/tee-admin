@@ -274,6 +274,53 @@ describe('confirmation, cancellation, swap request, inviter notice', () => {
     expect(props.icsUrl).toContain('/api/invite/inv-1/ics?token=')
   })
 
+  it('confirmation carries the event itself (plain PUBLISH, no RSVP), same UID + SEQUENCE as the hosted .ics', async () => {
+    await sendConfirmationEmail(invite({ status: 'accepted', acceptedDate: '2026-11-15', history: [{}, {}] }), booking)
+    const { calendar } = sent()[0]
+    expect(calendar).toMatchObject({ method: 'PUBLISH', filename: 'invite.ics' })
+    expect(calendar.ics).toContain('METHOD:PUBLISH')
+    expect(calendar.ics).not.toContain('RSVP')
+    expect(calendar.ics).not.toContain('ATTENDEE')
+    expect(calendar.ics).toContain('UID:speaker-invite-inv-1@')
+    expect(calendar.ics).toContain('SEQUENCE:2')
+    expect(calendar.ics).toContain('DTSTART:20261115T160000Z')
+    expect(calendar.ics).toContain('STATUS:CONFIRMED')
+    // The event's link never carries the reader's token (attachments get forwarded).
+    expect(calendar.ics).toContain('URL:https://www.tee-admin.com/invite/inv-1')
+    expect(calendar.ics).not.toContain('token=')
+  })
+
+  it('a date change carries the NEW date under the same UID', async () => {
+    await sendConfirmationEmail(
+      invite({ status: 'accepted', acceptedDate: '2026-11-22', history: [{}, {}, {}] }),
+      { ...booking, date: '2026-11-22' },
+      { reason: 'changed', previousDate: '2026-11-15' }
+    )
+    const { calendar } = sent()[0]
+    expect(calendar.ics).toContain('UID:speaker-invite-inv-1@')
+    expect(calendar.ics).toContain('SEQUENCE:3')
+    expect(calendar.ics).toContain('DTSTART:20261122T160000Z')
+  })
+
+  it('a cancellation carries METHOD:CANCEL with the same UID, so it removes the entry', async () => {
+    await sendCancellationEmail(invite({ status: 'cancelled', acceptedDate: '2026-11-15' }), booking)
+    const { calendar } = sent()[0]
+    expect(calendar.method).toBe('CANCEL')
+    expect(calendar.ics).toContain('METHOD:CANCEL')
+    expect(calendar.ics).toContain('STATUS:CANCELLED')
+    expect(calendar.ics).toContain('UID:speaker-invite-inv-1@')
+  })
+
+  it('no invite (swapped-in Sheet speaker) means no event attached', async () => {
+    await sendConfirmationEmail(null, { ...booking, personId: 'p-b', inviteId: undefined }, { reason: 'swapped', swapId: 'sw-1' })
+    expect(sent()[0].calendar).toBeUndefined()
+  })
+
+  it('the invitation itself carries no event (nothing is booked yet)', async () => {
+    await sendInvitationEmail(invite())
+    expect(sent()[0].calendar).toBeUndefined()
+  })
+
   it('swap request goes to the other speaker with their own token; buttons open the swap page', async () => {
     await sendSwapRequestEmail({
       swapId: 'sw-1', ecclesia: HOME, type: 'memorial', field: 'Exhort', status: 'open',
