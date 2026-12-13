@@ -372,8 +372,8 @@ function PhrasePersonLinker({
     return () => {
       cancelled = true
     }
-    // The words are fixed for this block; re-run only when (re)opening.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The words are fixed for this block (`parsed` derives from `text`), so
+    // this re-runs only when the search is (re)opened.
   }, [changing, text])
 
   const onQueryChange = useCallback((q: string) => {
