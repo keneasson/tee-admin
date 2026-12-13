@@ -70,44 +70,37 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
   const start = allDay ? { ...startWall, time: '' } : startWall
   const end = allDay ? { ...endWall, time: '' } : endWall
 
+  // No option to tick (#390): the times decide. A date with no time is about
+  // the day(s); giving a time makes it a timed event.
   const setStart = (date: string, time: string) => {
     if (!date) {
       onChange({ ...block, startsAt: undefined })
       return
     }
-    if (allDay && !time) {
-      onChange({ ...block, startsAt: wallTimeToUtc(`${date}T00:00`, tz), display: undefined })
+    if (!time) {
+      const last = endWall.date || date
+      onChange({
+        ...block,
+        allDay: true,
+        startsAt: wallTimeToUtc(`${date}T00:00`, tz),
+        endsAt: wallTimeToUtc(`${last}T23:59`, tz),
+        display: undefined,
+      })
       return
     }
-    // Giving a time makes it a timed event.
     onChange({ ...block, allDay: undefined, startsAt: wallTimeToUtc(combineWall(date, time), tz), display: undefined })
   }
 
   const setEnd = (date: string, time: string) => {
     if (!date) {
-      onChange({ ...block, endsAt: undefined })
+      onChange({ ...block, endsAt: allDay && startWall.date ? wallTimeToUtc(`${startWall.date}T23:59`, tz) : undefined })
       return
     }
     if (allDay && !time) {
       onChange({ ...block, endsAt: wallTimeToUtc(`${date}T23:59`, tz) })
       return
     }
-    onChange({ ...block, allDay: undefined, endsAt: wallTimeToUtc(combineWall(date, time), tz) })
-  }
-
-  const setAllDay = (on: boolean) => {
-    if (!on) {
-      onChange({ ...block, allDay: undefined })
-      return
-    }
-    const first = startWall.date
-    const last = endWall.date || first
-    onChange({
-      ...block,
-      allDay: true,
-      startsAt: first ? wallTimeToUtc(`${first}T00:00`, tz) : block.startsAt,
-      endsAt: last ? wallTimeToUtc(`${last}T23:59`, tz) : block.endsAt,
-    })
+    onChange({ ...block, endsAt: wallTimeToUtc(combineWall(date, time), tz) })
   }
 
   const toggleReminder = (value: ReminderOffset) => {
@@ -193,22 +186,9 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
             </XStack>
           </YStack>
 
-          <Button
-            size="$2"
-            chromeless
-            justifyContent="flex-start"
-            icon={allDay ? CheckSquare : Square}
-            onPress={() => setAllDay(!allDay)}
-            aria-label="All day, no times"
-          >
-            All day (no times)
-          </Button>
-
-          {allDay ? null : (
-            <Text fontSize="$2" color="$color10">
-              Leave a time blank if it just runs until it is done.
-            </Text>
-          )}
+          <Text fontSize="$2" color="$color10">
+            No time means all day.
+          </Text>
 
           <Button
             size="$2"
