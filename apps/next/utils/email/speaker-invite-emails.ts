@@ -12,6 +12,7 @@ import type {
 import { inviteSlot, inviteWording, type ProgramSlot } from '@my/app/provider/dynamodb/invite-program-types'
 import type { PersonRecord } from '@my/app/provider/dynamodb/types'
 import { sendEmail } from './sesClient'
+import type { MimeCalendar } from './mime'
 import { generateEcclesiaToken, generateEmailPreferencesUrl } from './ecclesia-token'
 import { EMAIL_TRACKING_CONFIG_SET } from './exhorter-heads-up'
 import {
@@ -26,6 +27,7 @@ import {
   appointmentPlace,
   dateDisplay,
   googleCalendarUrlFor,
+  icsFor,
   icsSequence,
   onlineMeetingsFor,
   tenantForEcclesia,
@@ -170,6 +172,8 @@ interface Delivery {
   replyTo?: string | null
   campaignId: string
   ecclesia?: string
+  /** The appointment itself, carried in the email so mail apps offer "Add to calendar". */
+  calendar?: MimeCalendar
 }
 
 /** Claim → send → snapshot; release the claim if the send fails. False = already sent. */
@@ -188,6 +192,7 @@ async function deliver(d: Delivery): Promise<boolean> {
       from: fromFor(d.tenant),
       ...(d.replyTo ? { replyTo: d.replyTo } : {}),
       configurationSetName: EMAIL_TRACKING_CONFIG_SET,
+      ...(d.calendar ? { calendar: d.calendar } : {}),
       emailTags: [
         { Name: 'Reason', Value: REASON_TAG },
         // Must be named `Campaign`: the SES webhook reads `mail.tags.Campaign`.
@@ -362,6 +367,28 @@ async function sendAppointmentEmail(
   })
 
   const event = variant === 'cancelled' ? 'cancellation' : 'confirmation'
+  // The event travels IN the email (Gmail, Apple Mail and Outlook offer "Add to
+  // calendar"): a plain event, never an RSVP request — they already answered on
+  // the site. Same UID + SEQUENCE as the hosted .ics, so a change updates the
+  // entry and a cancellation removes it. A swap-only booking has no invite, so no UID.
+  const calendar: MimeCalendar | undefined = invite
+    ? {
+        method: variant === 'cancelled' ? 'CANCEL' : 'PUBLISH',
+        filename: 'invite.ics',
+        ics: icsFor(
+          { ...invite, status: variant === 'cancelled' ? 'cancelled' : invite.status },
+          when,
+          place,
+          tenant,
+          {
+            url: `${base}/invite/${invite.inviteId}`,
+            ...(inviter?.primaryEmail
+              ? { organizer: { name: fullName(inviter) || inviter.primaryEmail, email: inviter.primaryEmail } }
+              : {}),
+          }
+        ),
+      }
+    : undefined
   const claimKey = invite
     ? `${invite.inviteId}#${event}#${icsSequence(invite)}`
     : `swap#${options.swapId ?? booking.date}#${event}#${booking.personId}`
@@ -374,6 +401,7 @@ async function sendAppointmentEmail(
     replyTo: inviter?.primaryEmail,
     campaignId: invite ? speakerInviteCampaignId(invite.inviteId) : speakerSwapCampaignId(options.swapId ?? booking.date),
     ecclesia: booking.ecclesia,
+    ...(calendar ? { calendar } : {}),
   })
 }
 

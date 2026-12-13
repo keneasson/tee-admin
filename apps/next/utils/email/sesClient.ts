@@ -2,6 +2,7 @@ import { shouldSkipRecipient } from './send-guard'
 import { SESv2Client, SESv2ClientConfig, SendEmailCommand } from '@aws-sdk/client-sesv2'
 import { DynamoDBClientConfig } from '@aws-sdk/client-dynamodb'
 import { resolveTenantFromEnv, type TenantConfig } from '@my/app/config/tenants'
+import { buildMimeMessage, type MimeCalendar } from './mime'
 
 export class GlobalRef<T> {
   private readonly sym: symbol
@@ -134,6 +135,11 @@ export interface SendEmailProps {
   configurationSetName?: string
   /** SES message tags, for attributing events back to a campaign. */
   emailTags?: Array<{ Name: string; Value: string }>
+  /**
+   * A calendar event to carry IN the email (not just link to), so Gmail, Apple
+   * Mail and Outlook offer "Add to calendar". Sends as a raw MIME message.
+   */
+  calendar?: MimeCalendar
 }
 
 export async function sendEmail({
@@ -146,6 +152,7 @@ export async function sendEmail({
   replyTo,
   configurationSetName,
   emailTags,
+  calendar,
 }: SendEmailProps): Promise<void> {
   if (!emailsEnabled()) {
     console.log(
@@ -163,31 +170,51 @@ export async function sendEmail({
   const resolvedTenant = tenant ?? resolveTenantFromEnv()
   const sesClient = getSesClient()
 
+  const fromAddress = from ?? `"${resolvedTenant.senderDisplayName}" <noreply@${resolvedTenant.senderDomain}>`
+
+  const content = calendar
+    ? {
+        Raw: {
+          Data: new TextEncoder().encode(
+            buildMimeMessage({
+              from: fromAddress,
+              to,
+              ...(replyTo ? { replyTo } : {}),
+              subject,
+              html: body,
+              ...(textBody ? { text: textBody } : {}),
+              calendar,
+            })
+          ),
+        },
+      }
+    : {
+        Simple: {
+          Subject: {
+            Data: subject,
+          },
+          Body: {
+            Html: {
+              Data: body,
+            },
+            ...(textBody && {
+              Text: {
+                Data: textBody,
+              },
+            }),
+          },
+        },
+      }
+
   const emailCmd = new SendEmailCommand({
-    FromEmailAddress: from ?? `"${resolvedTenant.senderDisplayName}" <noreply@${resolvedTenant.senderDomain}>`,
+    FromEmailAddress: fromAddress,
     Destination: {
       ToAddresses: [to],
     },
     ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
     ...(configurationSetName ? { ConfigurationSetName: configurationSetName } : {}),
     ...(emailTags?.length ? { EmailTags: emailTags } : {}),
-    Content: {
-      Simple: {
-        Subject: {
-          Data: subject,
-        },
-        Body: {
-          Html: {
-            Data: body,
-          },
-          ...(textBody && {
-            Text: {
-              Data: textBody,
-            }
-          }),
-        },
-      },
-    },
+    Content: content,
   })
 
   await sesClient.send(emailCmd)

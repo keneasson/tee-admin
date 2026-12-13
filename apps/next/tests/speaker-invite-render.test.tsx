@@ -93,6 +93,8 @@ describe('Speaker Invitation templates render', () => {
     expect(text).toContain('Download calendar file (.ics)')
     expect(text).toContain('If for any reason you need to change your appointment, click here')
     expect(text).not.toContain('Please inform')
+    expect(text).toContain("Thank you! Your")
+    expect(text).toContain("We'll be in touch closer to the date.")
   })
 
   it('confirmation (changed): short-notice callout with a name', async () => {
@@ -100,6 +102,7 @@ describe('Speaker Invitation templates render', () => {
       await render(<SpeakerConfirmation {...SpeakerConfirmationPreviewVariants.changedShortNotice} />)
     )
     expect(text).toContain('has moved from Sunday, March 8, 2026')
+    expect(text).toContain("We'll be in touch closer to the date.")
     expect(text).toContain('Please inform the Presiding brother (Presiding Example) of this change')
   })
 
@@ -128,6 +131,7 @@ describe('Speaker Invitation templates render', () => {
     expect(text).not.toContain('Add to Google Calendar')
     expect(text).toContain('Download the cancellation (.ics)')
     expect(text).not.toContain('need to change your appointment')
+    expect(text).not.toContain('in touch closer to the date')
   })
 
   it('swap request: headline and Accept/Decline links to the page', async () => {
