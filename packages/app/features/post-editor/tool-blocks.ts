@@ -15,6 +15,7 @@
 
 import type {
   Block,
+  BlockPerson,
   FlyerBlock,
   LinkBlock,
   LocationBlock,
@@ -24,7 +25,8 @@ import type {
 } from '@my/app/types/post'
 import { genId } from '@my/ui/src/post-editor/post-reducer'
 import { DEFAULT_TIMEZONE } from '@my/app/utils/timezone'
-import { plainNameToPerson } from './resolvers/person-resolve'
+import { parseDatePhrase, parsePersonPhrase } from './resolvers/phrase-parse'
+import { wallTimeToUtc } from './resolvers/time-resolve'
 import { looksLikeUrl, normalizeUrl } from './resolvers/link-resolve'
 
 export type ToolKind = 'location' | 'person' | 'time' | 'flyer' | 'registration' | 'link'
@@ -93,35 +95,40 @@ export function makeToolBlock(kind: ToolKind): Block {
 }
 
 /**
- * SEEDED block for the convert-selection path: when a tool is applied to a
- * non-empty TEXT SELECTION, the selected string seeds a fresh block instead of a
- * blank one, and the editor opens to confirm/refine it:
- *  - location → seeds `venueName` (resolver's initial directory query)
- *  - person   → seeds a single plain person from the selected name
- *  - time     → seeds the free-text `display` (e.g. "7:30pm every Wednesday")
- *  - link     → a URL-looking selection seeds `url`; otherwise it seeds `label`
+ * SEEDED block for the convert-selection path: the author selected words in
+ * their prose and chose a tool. TAGGING LINKS THE WORDS; IT NEVER REWRITES THEM
+ * (#390) — the selection is kept verbatim on `text`, and what the words say
+ * pre-fills the link so the editor opens ready, never as an empty form:
+ *  - location → `text`; the resolver searches the directory with it. Nothing
+ *               is picked and no venue is assumed — the author chooses.
+ *  - person   → `text` + the name read from it ("Bro. Shawn Moynihan
+ *               (Cambridge Ecclesia)" → Shawn Moynihan, Cambridge); the resolver
+ *               searches the Person Directory to connect the real person.
+ *  - time     → `text` + the dates read from it ("January 15 - 17, 2027" → an
+ *               all-day 15–17 Jan 2027). Unreadable → the words only.
+ *  - link     → a URL-looking selection seeds `url`; otherwise `text`
  *  - registration → a URL-looking selection seeds `registrationUrl`; otherwise `notes`
- *  - flyer    → the seed is IGNORED (an image can't come from selected text); a
- *               blank flyer block is returned to open the uploader
+ *  - flyer    → the seed is IGNORED (an image can't come from selected text)
  */
-export function makeSeededToolBlock(kind: ToolKind, seed: string): Block {
+export function makeSeededToolBlock(kind: ToolKind, seed: string, today: Date = new Date()): Block {
   const text = seed.trim()
   switch (kind) {
     case 'location':
-      return { id: genId(), kind: 'location', mode: 'plain', venueName: text } satisfies LocationBlock
-    case 'person':
-      return {
-        id: genId(),
-        kind: 'person',
-        role: 'speaker',
-        people: [plainNameToPerson(text)],
-      } satisfies PersonBlock
+      return { id: genId(), kind: 'location', mode: 'plain', text } satisfies LocationBlock
+    case 'person': {
+      const p = parsePersonPhrase(text)
+      const person: BlockPerson = { id: genId(), firstName: p.firstName }
+      if (p.lastName) person.lastName = p.lastName
+      if (p.title) person.title = p.title
+      if (p.ecclesia) person.ecclesia = p.ecclesia
+      return { id: genId(), kind: 'person', role: 'other', people: [person], text } satisfies PersonBlock
+    }
     case 'time':
-      return { id: genId(), kind: 'time', timezone: DEFAULT_TIMEZONE, display: text } satisfies TimeBlock
+      return timeBlockFromPhrase(text, DEFAULT_TIMEZONE, today)
     case 'link':
       return looksLikeUrl(text)
         ? ({ id: genId(), kind: 'link', url: normalizeUrl(text) } satisfies LinkBlock)
-        : ({ id: genId(), kind: 'link', url: '', label: text } satisfies LinkBlock)
+        : ({ id: genId(), kind: 'link', url: '', text } satisfies LinkBlock)
     case 'registration':
       return looksLikeUrl(text)
         ? ({ id: genId(), kind: 'registration', registrationUrl: normalizeUrl(text) } satisfies RegistrationBlock)
@@ -130,4 +137,26 @@ export function makeSeededToolBlock(kind: ToolKind, seed: string): Block {
       // An image can't come from selected text — ignore the seed, open blank.
       return emptyFlyerBlock()
   }
+}
+
+/**
+ * A Time block for words the author selected: the words stay as written
+ * (`text`), and the dates they name become real dates. No clock time in the
+ * words → an all-day block (midnight of the first day to 23:59 of the last).
+ */
+export function timeBlockFromPhrase(text: string, timezone: string, today: Date = new Date()): TimeBlock {
+  const block: TimeBlock = { id: genId(), kind: 'time', timezone, text }
+  const parsed = parseDatePhrase(text, today)
+  if (!parsed) return block
+  const lastDay = parsed.endDate ?? parsed.startDate
+  if (!parsed.startTime) {
+    block.allDay = true
+    block.startsAt = wallTimeToUtc(`${parsed.startDate}T00:00`, timezone)
+    block.endsAt = wallTimeToUtc(`${lastDay}T23:59`, timezone)
+    return block
+  }
+  block.startsAt = wallTimeToUtc(`${parsed.startDate}T${parsed.startTime}`, timezone)
+  if (parsed.endTime) block.endsAt = wallTimeToUtc(`${lastDay}T${parsed.endTime}`, timezone)
+  else if (parsed.endDate) block.endsAt = wallTimeToUtc(`${parsed.endDate}T23:59`, timezone)
+  return block
 }

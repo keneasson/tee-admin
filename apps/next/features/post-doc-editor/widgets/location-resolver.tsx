@@ -24,6 +24,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ecclesiaSearchQueries } from '@my/app/features/post-editor/resolvers/phrase-parse'
+import { slugifyEcclesia } from '@my/app/provider/dynamodb/people-index/keys'
+import { PhraseHeader, MatchList } from './phrase-link-parts'
 import { YStack, XStack, Text, Button, Input, Spinner, Separator, TextArea } from '@my/ui'
 import { MapPin, Search, Pencil, ChevronDown, ChevronRight, Globe, Lock } from '@tamagui/lucide-icons'
 import { useRouter } from 'next/navigation'
@@ -36,7 +39,6 @@ import {
   plainLocationBlock,
   externalPlaceToLocationBlock,
   isLocationResolved,
-  pickUniqueMatch,
   canEditEcclesiaClient,
 } from '@my/app/features/post-editor/resolvers/location-resolve'
 
@@ -106,7 +108,14 @@ async function fetchPlaceDetails(placeId: string): Promise<ExternalPlaceAddress 
 
 // ---- Component --------------------------------------------------------------
 
-export function LocationResolver({ block, onChange, onBeforeNavigate }: LocationResolverProps) {
+export function LocationResolver(props: LocationResolverProps) {
+  // A phrase tagged in the author's prose links their words to an ecclesia; it
+  // is not a venue form (#390).
+  if (props.block.text?.trim()) return <PhraseLocationLinker block={props.block} onChange={props.onChange} />
+  return <LocationForm {...props} />
+}
+
+function LocationForm({ block, onChange, onBeforeNavigate }: LocationResolverProps) {
   const router = useRouter()
   const { role, isRecordingBrother, session } = useUserRole()
   const homeEcclesia = (session?.user as { ecclesia?: string } | undefined)?.ecclesia ?? null
@@ -159,11 +168,9 @@ export function LocationResolver({ block, onChange, onBeforeNavigate }: Location
     seededRef.current = true
     const seed = view === 'input' ? (block.venueName ?? '').trim() : ''
     if (seed.length < 2) return
-    void (async () => {
-      const results = await runSearch(seed)
-      const unique = pickUniqueMatch(seed, results)
-      if (unique) chooseEcclesia(unique)
-    })()
+    // Show the matches; never pick one for the author (#390) — a "unique" match
+    // once swapped "Cambridge" for another ecclesia's venue name.
+    void runSearch(seed)
     // Intentionally mount-once (seed is read once); deps kept minimal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -504,3 +511,142 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
     </YStack>
   )
 }
+
+// ---- A tagged phrase: connect the author's words to an ecclesia (#390) -------
+
+/**
+ * Link "Cambridge CYC" to the Cambridge Ecclesia without touching the words.
+ * Opens already searching with what the words say; the author picks (nothing
+ * is picked for them). Linking stores only the reference — never the
+ * ecclesia's venue or address, because the ecclesia a phrase names may be the
+ * HOST, not where the event happens.
+ */
+function PhraseLocationLinker({
+  block,
+  onChange,
+}: {
+  block: LocationBlock
+  onChange: (next: LocationBlock) => void
+}) {
+  const text = block.text ?? ''
+  const linked = block.mode === 'ecclesia' && !!block.ecclesiaRef
+  const [changing, setChanging] = useState(!linked)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<EcclesiaSuggestion[]>([])
+  const [searching, setSearching] = useState(false)
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
+
+  // Opening: try the words, then each word that can name an ecclesia, and merge.
+  useEffect(() => {
+    if (!changing) return
+    let cancelled = false
+    void (async () => {
+      setSearching(true)
+      const seen = new Map<string, EcclesiaSuggestion>()
+      for (const q of ecclesiaSearchQueries(text)) {
+        for (const r of await searchDirectory(q)) if (!seen.has(r.name)) seen.set(r.name, r)
+        if (seen.size >= 6) break
+      }
+      if (!cancelled) {
+        setResults([...seen.values()].slice(0, 6))
+        setSearching(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [changing, text])
+
+  const onQueryChange = useCallback((q: string) => {
+    setQuery(q)
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    if (q.trim().length < 2) return
+    debounceRef.current = setTimeout(async () => {
+      setSearching(true)
+      setResults(await searchDirectory(q.trim()))
+      setSearching(false)
+    }, 300)
+  }, [])
+
+  const link = (e: EcclesiaSuggestion) => {
+    onChange({
+      id: block.id,
+      kind: 'location',
+      mode: 'ecclesia',
+      text: block.text,
+      ...(block.visibility ? { visibility: block.visibility } : {}),
+      ecclesiaRef: e.name,
+      ecclesiaId: e.ecclesiaId || slugifyEcclesia(e.name),
+    })
+    setChanging(false)
+  }
+
+  const unlink = () => {
+    onChange({
+      id: block.id,
+      kind: 'location',
+      mode: 'plain',
+      text: block.text,
+      ...(block.visibility ? { visibility: block.visibility } : {}),
+    })
+    setChanging(true)
+  }
+
+  return (
+    <YStack gap="$3">
+      <PhraseHeader text={text} />
+      {linked && !changing ? (
+        <YStack gap="$2">
+          <XStack alignItems="center" gap="$2" flexWrap="wrap">
+            <MapPin size={14} color="$blue10" />
+            <Text fontSize="$3" color="$color12">
+              Connected to <Text fontWeight="700">{block.ecclesiaRef}</Text>
+            </Text>
+          </XStack>
+          <XStack gap="$2">
+            <Button size="$2" icon={Search} onPress={() => setChanging(true)}>
+              Change
+            </Button>
+            <Button size="$2" chromeless onPress={unlink}>
+              Disconnect
+            </Button>
+          </XStack>
+        </YStack>
+      ) : (
+        <YStack gap="$2">
+          <Text fontSize="$2" color="$color11">
+            Which ecclesia do these words mean?
+          </Text>
+          <MatchList
+            searching={searching}
+            items={results.map((r) => ({
+              key: r.name,
+              title: r.name,
+              subtitle: [r.city, r.province].filter(Boolean).join(', '),
+              onPick: () => link(r),
+            }))}
+            empty="No ecclesia found for these words. Search below, or leave them as plain text."
+          />
+          <XStack alignItems="center" gap="$2">
+            <Search size={16} color="$color10" />
+            <Input
+              flex={1}
+              value={query}
+              onChangeText={onQueryChange}
+              placeholder="Search for another ecclesia…"
+              autoComplete="off"
+              autoCorrect={false}
+              spellCheck={false}
+            />
+          </XStack>
+          {linked ? (
+            <Button size="$2" chromeless alignSelf="flex-start" onPress={() => setChanging(false)}>
+              Keep {block.ecclesiaRef}
+            </Button>
+          ) : null}
+        </YStack>
+      )}
+    </YStack>
+  )
+}
+

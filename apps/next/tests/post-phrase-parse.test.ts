@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ecclesiaSearchQueries,
+  parseDatePhrase,
+  parsePersonPhrase,
+  personSearchName,
+  rankByEcclesia,
+} from '@my/app/features/post-editor/resolvers/phrase-parse'
+
+// A fixed "today" so year-less phrases are deterministic.
+const TODAY = new Date(2026, 11, 13) // 13 Dec 2026
+
+describe('parseDatePhrase (#390)', () => {
+  it('reads a three-day program with no times', () => {
+    expect(parseDatePhrase('January 15 - 17, 2027', TODAY)).toEqual({
+      startDate: '2027-01-15',
+      endDate: '2027-01-17',
+    })
+  })
+
+  it('reads en dashes, "to", short months and ordinals', () => {
+    expect(parseDatePhrase('Jan 15–17, 2027', TODAY)).toEqual({ startDate: '2027-01-15', endDate: '2027-01-17' })
+    expect(parseDatePhrase('Jan. 15th to 17th 2027', TODAY)).toEqual({ startDate: '2027-01-15', endDate: '2027-01-17' })
+  })
+
+  it('reads a range across months and across New Year', () => {
+    expect(parseDatePhrase('January 30 – February 1, 2027', TODAY)).toEqual({
+      startDate: '2027-01-30',
+      endDate: '2027-02-01',
+    })
+    expect(parseDatePhrase('Dec 30 - Jan 2, 2027', TODAY)).toEqual({ startDate: '2026-12-30', endDate: '2027-01-02' })
+  })
+
+  it('reads a single day with a weekday and a time', () => {
+    expect(parseDatePhrase('Saturday, January 16, 2027 at 7:30pm', TODAY)).toEqual({
+      startDate: '2027-01-16',
+      startTime: '19:30',
+    })
+  })
+
+  it('reads a time range and carries the meridiem back', () => {
+    expect(parseDatePhrase('March 3rd 10am – 4pm', TODAY)).toEqual({
+      startDate: '2027-03-03',
+      startTime: '10:00',
+      endTime: '16:00',
+    })
+    expect(parseDatePhrase('Feb 6, 2027, 7 - 9pm', TODAY)).toEqual({
+      startDate: '2027-02-06',
+      startTime: '19:00',
+      endTime: '21:00',
+    })
+  })
+
+  it('infers the next occurrence when the year is missing', () => {
+    expect(parseDatePhrase('December 20', TODAY)?.startDate).toBe('2026-12-20')
+    expect(parseDatePhrase('December 1', TODAY)?.startDate).toBe('2027-12-01')
+  })
+
+  it('reads ISO and day-first dates', () => {
+    expect(parseDatePhrase('2027-01-15', TODAY)).toEqual({ startDate: '2027-01-15' })
+    expect(parseDatePhrase('16 January 2027', TODAY)).toEqual({ startDate: '2027-01-16' })
+  })
+
+  it('returns null when there is no calendar date', () => {
+    expect(parseDatePhrase('every Wednesday at 7:30pm', TODAY)).toBeNull()
+    expect(parseDatePhrase('February 30, 2027', TODAY)).toBeNull()
+    expect(parseDatePhrase('', TODAY)).toBeNull()
+  })
+})
+
+describe('parsePersonPhrase (#390)', () => {
+  it('reads a title, the name and the bracketed ecclesia', () => {
+    const p = parsePersonPhrase('Bro. Shawn Moynihan (Cambridge Ecclesia)')
+    expect(p).toEqual({ title: 'Brother', firstName: 'Shawn', lastName: 'Moynihan', ecclesia: 'Cambridge' })
+    expect(personSearchName(p)).toBe('Shawn Moynihan')
+  })
+
+  it('strips a repeated title', () => {
+    expect(parsePersonPhrase('Brother Bro. Jane Doe')).toMatchObject({ title: 'Brother', firstName: 'Jane', lastName: 'Doe' })
+  })
+
+  it('reads a trailing ecclesia after a comma or "of"', () => {
+    expect(parsePersonPhrase('Sis. Jane Doe, Cambridge Ecclesia')).toEqual({
+      title: 'Sister',
+      firstName: 'Jane',
+      lastName: 'Doe',
+      ecclesia: 'Cambridge',
+    })
+    expect(parsePersonPhrase('Jane Doe of Toronto East')).toMatchObject({ firstName: 'Jane', lastName: 'Doe', ecclesia: 'Toronto East' })
+  })
+
+  it('reads a bare name', () => {
+    expect(parsePersonPhrase('Jane Doe')).toEqual({ firstName: 'Jane', lastName: 'Doe' })
+    expect(parsePersonPhrase('Jane')).toEqual({ firstName: 'Jane' })
+  })
+
+  it('puts matches from the named ecclesia first and drops none', () => {
+    const r = rankByEcclesia(
+      [
+        { id: '1', ecclesia: 'Toronto East' },
+        { id: '2', ecclesia: 'Cambridge Ecclesia' },
+        { id: '3' },
+      ],
+      'Cambridge'
+    )
+    expect(r.map((x) => x.id)).toEqual(['2', '1', '3'])
+  })
+})
+
+describe('ecclesiaSearchQueries (#390)', () => {
+  it('tries the whole phrase, then the words that can name an ecclesia', () => {
+    expect(ecclesiaSearchQueries('Cambridge CYC')).toEqual(['Cambridge CYC', 'Cambridge'])
+    expect(ecclesiaSearchQueries("The Cambridge Ecclesia's CYC")).toEqual(["The Cambridge Ecclesia's CYC", 'Cambridge'])
+    expect(ecclesiaSearchQueries('Toronto East hall')).toEqual(['Toronto East hall', 'Toronto East', 'Toronto', 'East'])
+  })
+})

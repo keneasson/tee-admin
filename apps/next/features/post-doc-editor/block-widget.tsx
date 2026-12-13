@@ -321,6 +321,11 @@ function PlaceholderChip({ block, onPress }: { block: Block; onPress: () => void
 
 /** True when {@link BlockView} would render nothing for this block. */
 export function isBlockEmpty(block: Block): boolean {
+  // A tagged phrase is never empty: the author's words ARE its display (#390).
+  // It used to fall through to e.g. "no startsAt yet", which swapped the
+  // selected "January 15 - 17, 2027" for a "Date & time — Add the date and
+  // time" box.
+  if (block.text?.trim()) return false
   switch (block.kind) {
     case 'location': {
       const hasAddress = Boolean(

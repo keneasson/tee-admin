@@ -85,59 +85,68 @@ export function ArmedToolPlugin({ armed, onInserted }: ArmedToolPluginProps) {
     // as "This element is no longer in the document." the moment the floating
     // editor opened. `$insertNodeToNearestRoot` did not have that problem, so
     // the bug arrived with inline placement.
-    let convertedId: string | null = null
-    editor.update(() => {
-      const sel = $getSelection()
-      if (!$isRangeSelection(sel) || sel.isCollapsed()) return
-      const text = sel.getTextContent().trim()
-      if (text.length === 0) return
+    // An image never comes from selected text: the toolbar opens the file
+    // picker itself and places the chosen image (#390), so there is nothing to
+    // arm here.
+    if (armed === 'flyer') return
 
-      const block = makeSeededToolBlock(armed, text)
-
-      // A phrase kind stays WHERE THE AUTHOR WROTE IT. Identifying "11:00 AM" as
-      // a Time must not tear it out of "First class starts at 11:00 AM in the
-      // hall" and restack it — that is what made the editor feel like a form,
-      // and it is what stops the author adding the one extra detail a fixed
-      // widget has no slot for. `insertNodes` puts the inline node at the caret
-      // inside the paragraph; `$insertNodeToNearestRoot` would lift it to root.
-      if (isPhraseKind(block.kind)) {
-        sel.removeText()
-        sel.insertNodes([$createPostBlockNode(block, true)])
-        convertedId = block.id
-        return
-      }
-
-      // A flyer or a registration panel is genuinely standalone — it still takes
-      // its own line.
-      sel.removeText()
-      $insertNodeToNearestRoot($createPostBlockNode(block))
-      convertedId = block.id
-    })
-    if (convertedId) {
+    let pendingOpen: (() => void) | null = null
+    // The editor opens on the new element once Lexical has COMMITTED it
+    // (`onUpdate`). Looking it up straight after `editor.update()` read the old
+    // state — updates are batched — found nothing, and never opened the editor,
+    // so the author had to click the phrase a second time (#390).
+    const openWhenCommitted = (id: string) => () => {
       onInserted()
-      const key = findNodeKeyByBlockId(editor, convertedId)
-      // Open the seeded element in the floating tool so its resolver (pre-filled
-      // with the selected text) is ready to confirm — never an inline form.
+      const key = findNodeKeyByBlockId(editor, id)
+      // Open the seeded element in the floating tool so its editor (pre-filled
+      // from the selected words) is ready — never an inline form.
       if (key) beginEdit(key)
-      return
     }
+
+    let converted = false
+    editor.update(
+      () => {
+        const sel = $getSelection()
+        if (!$isRangeSelection(sel) || sel.isCollapsed()) return
+        const text = sel.getTextContent().trim()
+        if (text.length === 0) return
+
+        const block = makeSeededToolBlock(armed, text)
+        converted = true
+
+        // A phrase kind stays WHERE THE AUTHOR WROTE IT. Identifying "11:00 AM"
+        // as a Time must not tear it out of "First class starts at 11:00 AM in
+        // the hall" and restack it. `insertNodes` puts the inline node at the
+        // caret inside the paragraph; `$insertNodeToNearestRoot` would lift it.
+        if (isPhraseKind(block.kind)) {
+          sel.removeText()
+          sel.insertNodes([$createPostBlockNode(block, true)])
+        } else {
+          // A registration panel is genuinely standalone — its own line.
+          sel.removeText()
+          $insertNodeToNearestRoot($createPostBlockNode(block))
+        }
+        pendingOpen = openWhenCommitted(block.id)
+      },
+      { onUpdate: () => pendingOpen?.() }
+    )
+    if (converted) return
 
     // INSERT-AT-CARET: otherwise arm a one-shot click that drops a blank block.
     return editor.registerCommand(
       CLICK_COMMAND,
       () => {
-        let newId: string | null = null
-        editor.update(() => {
-          const block = makeToolBlock(armed)
-          $insertNodeToNearestRoot($createPostBlockNode(block))
-          newId = block.id
-        })
-        onInserted()
-        // Open the freshly-placed element straight into the floating editor —
-        // the user never meets an inline form; the element lands as its (empty)
-        // final display and its editor opens in the tool.
-        const key = newId ? findNodeKeyByBlockId(editor, newId) : null
-        if (key) beginEdit(key)
+        let open: (() => void) | null = null
+        editor.update(
+          () => {
+            const block = makeToolBlock(armed)
+            $insertNodeToNearestRoot($createPostBlockNode(block))
+            // Open the freshly-placed element straight into the floating editor
+            // once it is committed — the user never meets an inline form.
+            open = openWhenCommitted(block.id)
+          },
+          { onUpdate: () => open?.() }
+        )
         return true
       },
       COMMAND_PRIORITY_LOW

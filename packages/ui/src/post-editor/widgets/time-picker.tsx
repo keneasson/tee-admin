@@ -62,15 +62,25 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
   )
   const [showMore, setShowMore] = useState(false)
 
-  const start = utcToWallParts(block.startsAt, tz)
-  const end = utcToWallParts(block.endsAt, tz)
+  const allDay = !!block.allDay
+  const startWall = utcToWallParts(block.startsAt, tz)
+  const endWall = utcToWallParts(block.endsAt, tz)
+  // An all-day block is about days (#390): its stored midnight / 23:59 are never
+  // shown as times.
+  const start = allDay ? { ...startWall, time: '' } : startWall
+  const end = allDay ? { ...endWall, time: '' } : endWall
 
   const setStart = (date: string, time: string) => {
     if (!date) {
       onChange({ ...block, startsAt: undefined })
       return
     }
-    onChange({ ...block, startsAt: wallTimeToUtc(combineWall(date, time), tz), display: undefined })
+    if (allDay && !time) {
+      onChange({ ...block, startsAt: wallTimeToUtc(`${date}T00:00`, tz), display: undefined })
+      return
+    }
+    // Giving a time makes it a timed event.
+    onChange({ ...block, allDay: undefined, startsAt: wallTimeToUtc(combineWall(date, time), tz), display: undefined })
   }
 
   const setEnd = (date: string, time: string) => {
@@ -78,7 +88,26 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
       onChange({ ...block, endsAt: undefined })
       return
     }
-    onChange({ ...block, endsAt: wallTimeToUtc(combineWall(date, time), tz) })
+    if (allDay && !time) {
+      onChange({ ...block, endsAt: wallTimeToUtc(`${date}T23:59`, tz) })
+      return
+    }
+    onChange({ ...block, allDay: undefined, endsAt: wallTimeToUtc(combineWall(date, time), tz) })
+  }
+
+  const setAllDay = (on: boolean) => {
+    if (!on) {
+      onChange({ ...block, allDay: undefined })
+      return
+    }
+    const first = startWall.date
+    const last = endWall.date || first
+    onChange({
+      ...block,
+      allDay: true,
+      startsAt: first ? wallTimeToUtc(`${first}T00:00`, tz) : block.startsAt,
+      endsAt: last ? wallTimeToUtc(`${last}T23:59`, tz) : block.endsAt,
+    })
   }
 
   const toggleReminder = (value: ReminderOffset) => {
@@ -91,12 +120,30 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
 
   return (
     <YStack gap="$3">
-      <XStack alignItems="center" gap="$2">
-        <Clock size={14} />
-        <Text fontSize="$4" fontWeight="700">
-          When is it?
-        </Text>
-      </XStack>
+      {block.text?.trim() ? (
+        // A tagged phrase (#390): the words stay as written; below is the date
+        // they mean, read from them.
+        <YStack gap="$1">
+          <Text fontSize="$1" fontWeight="600" color="$color10" textTransform="uppercase" letterSpacing={0.5}>
+            In your post
+          </Text>
+          <Text fontSize="$4" color="$color12">
+            “{block.text}”
+          </Text>
+          <Text fontSize="$2" color="$color10">
+            {block.startsAt
+              ? 'These words stay exactly as you wrote them. This is the date they mean:'
+              : 'These words stay as you wrote them. Set the date they mean:'}
+          </Text>
+        </YStack>
+      ) : (
+        <XStack alignItems="center" gap="$2">
+          <Clock size={14} />
+          <Text fontSize="$4" fontWeight="700">
+            When is it?
+          </Text>
+        </XStack>
+      )}
 
       {mode === 'precise' ? (
         <YStack gap="$3">
@@ -146,9 +193,22 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
             </XStack>
           </YStack>
 
-          <Text fontSize="$2" color="$color10">
-            Leave a time blank if it just runs until it is done.
-          </Text>
+          <Button
+            size="$2"
+            chromeless
+            justifyContent="flex-start"
+            icon={allDay ? CheckSquare : Square}
+            onPress={() => setAllDay(!allDay)}
+            aria-label="All day, no times"
+          >
+            All day (no times)
+          </Button>
+
+          {allDay ? null : (
+            <Text fontSize="$2" color="$color10">
+              Leave a time blank if it just runs until it is done.
+            </Text>
+          )}
 
           <Button
             size="$2"

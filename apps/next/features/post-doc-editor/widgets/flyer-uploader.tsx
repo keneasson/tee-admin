@@ -31,6 +31,30 @@ export interface FlyerUploaderProps {
 }
 
 // Map the upload route's HTTP status onto a clear, author-facing message.
+/**
+ * Upload one image/PDF for a flyer. Shared by the uploader below and by the
+ * toolbar / paste / drop paths that place an image straight into the document
+ * (#390). Never throws.
+ */
+export async function uploadFlyerFile(
+  file: File,
+  description?: string
+): Promise<{ document: DocumentAttachment } | { error: string }> {
+  try {
+    const form = new FormData()
+    form.append('file', file)
+    if (description) form.append('description', description)
+    const res = await fetch('/api/files/upload', { method: 'POST', body: form })
+    if (!res.ok) return { error: uploadErrorFor(res.status) }
+    const data = await res.json()
+    const document = data?.document as DocumentAttachment | undefined
+    if (!data?.success || !document?.fileUrl) return { error: 'Upload failed. Please try again.' }
+    return { document }
+  } catch {
+    return { error: 'Upload failed — check your connection and try again.' }
+  }
+}
+
 function uploadErrorFor(status: number): string {
   switch (status) {
     case 401:
@@ -60,27 +84,10 @@ export function FlyerUploader({ block, onChange }: FlyerUploaderProps) {
     async (file: File) => {
       setError(null)
       setUploading(true)
-      try {
-        const form = new FormData()
-        form.append('file', file)
-        if (doc.description) form.append('description', doc.description)
-        const res = await fetch('/api/files/upload', { method: 'POST', body: form })
-        if (!res.ok) {
-          setError(uploadErrorFor(res.status))
-          return
-        }
-        const data = await res.json()
-        const document = data?.document as DocumentAttachment | undefined
-        if (!data?.success || !document?.fileUrl) {
-          setError('Upload failed. Please try again.')
-          return
-        }
-        onChange({ ...block, document })
-      } catch {
-        setError('Upload failed — check your connection and try again.')
-      } finally {
-        setUploading(false)
-      }
+      const result = await uploadFlyerFile(file, doc.description)
+      setUploading(false)
+      if ('error' in result) setError(result.error)
+      else onChange({ ...block, document: result.document })
     },
     [block, doc.description, onChange]
   )
