@@ -32,11 +32,12 @@ import type { LocationBlock, TextBlock } from '@my/app/types/post'
 const text = (id: string, body: string): TextBlock => ({ id, kind: 'text', body, containsPii: false })
 
 describe('convert-selection seeding (makeSeededToolBlock / makeSeededLocationBlock)', () => {
-  it('seeds a Location block with the selected text as the resolver query (venueName)', () => {
+  it('keeps the selected words on a Location block and assumes no venue (#390)', () => {
     const seeded = makeSeededToolBlock('location', 'Toronto East Ecclesial Hall') as LocationBlock
     expect(seeded.kind).toBe('location')
     expect(seeded.mode).toBe('plain')
-    expect(seeded.venueName).toBe('Toronto East Ecclesial Hall')
+    expect(seeded.text).toBe('Toronto East Ecclesial Hall')
+    expect(seeded.venueName).toBeUndefined()
     expect(seeded.id).toBeTruthy()
   })
 
@@ -76,7 +77,7 @@ describe('convert-selection seeding (makeSeededToolBlock / makeSeededLocationBlo
     const inserted = insertBlockNodeAt(children, 1, makeSeededToolBlock('location', 'East Hall'))
     const round = docToBlocks({ root: { children: inserted as SerializedTopNode[] } })
     expect(round.map((b) => b.kind)).toEqual(['text', 'location', 'text'])
-    expect((round[1] as LocationBlock).venueName).toBe('East Hall')
+    expect((round[1] as LocationBlock).text).toBe('East Hall')
   })
 })
 

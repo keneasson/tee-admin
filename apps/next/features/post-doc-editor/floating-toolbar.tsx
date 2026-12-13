@@ -46,6 +46,7 @@ import { TimePicker } from '@my/ui/src/post-editor/widgets/time-picker'
 import { LinkEditor } from '@my/ui/src/post-editor/widgets/link-editor'
 import { FlyerUploader } from './widgets/flyer-uploader'
 import { RegistrationEditor } from '@my/ui/src/post-editor/widgets/registration-editor'
+import { useInsertImage } from './image-insert'
 
 // Populate the block registry (idempotent) so Edit mode can look up each kind's
 // encapsulated editor. Same registry the block-form editor uses.
@@ -189,6 +190,9 @@ function InsertPanel({
   onArm: (kind: ToolKind | null) => void
 }) {
   const armedLabel = TOOLS.find((t) => t.kind === armed)?.label
+  // Image / Flyer opens the file picker right away and places the chosen image
+  // at the caret (#390) — never an empty "Add an image" box to come back to.
+  const image = useInsertImage()
 
   return (
     <YStack padding="$2" gap="$2">
@@ -199,9 +203,17 @@ function InsertPanel({
             Click in the document to place {armedLabel}. Esc to cancel.
           </Text>
         </XStack>
+      ) : image.uploading ? (
+        <Text fontSize="$2" color="$blue11" paddingHorizontal="$1">
+          Placing your image…
+        </Text>
+      ) : image.error ? (
+        <Text fontSize="$2" color="$red11" paddingHorizontal="$1">
+          {image.error}
+        </Text>
       ) : (
         <Text fontSize="$2" color="$color10" paddingHorizontal="$1">
-          Pick a tool, then click where it should go.
+          Select words and pick what they are, or pick a tool and click where it goes.
         </Text>
       )}
 
@@ -218,7 +230,15 @@ function InsertPanel({
               theme={isArmed ? 'blue' : undefined}
               backgroundColor={isArmed ? '$blue5' : undefined}
               hoverStyle={isArmed ? { backgroundColor: '$blue6' } : undefined}
-              onPress={() => (tool.enabled ? onArm(isArmed ? null : tool.kind) : undefined)}
+              onPress={() => {
+                if (!tool.enabled) return
+                if (tool.kind === 'flyer') {
+                  onArm(null)
+                  image.pickAndInsert()
+                  return
+                }
+                onArm(isArmed ? null : tool.kind)
+              }}
             >
               <XStack flex={1} justifyContent="space-between" alignItems="center">
                 <Text fontSize="$3">{tool.label}</Text>

@@ -88,8 +88,14 @@ function redactPerson(
       if (p.contact) noteWithheld(withheld, 'contact')
     }
   }
+  // The author's own words (#390) usually carry the surname ("Bro. Shawn
+  // Moynihan"). Below the reveal tier the surname is withheld, so the words are
+  // too: the phrase then reads from the first-name floor, never a View-Source leak.
+  const { text, ...rest } = block
+  const keepText = canRevealPii(viewer, channel) || !block.people.some((p) => p.lastName)
   return {
-    ...block,
+    ...rest,
+    ...(keepText && text ? { text } : {}),
     people: block.people.map((p) => {
       // shapePersonName drops lastName below reveal tier — no View-Source leak.
       const named = shapePersonName(p, viewer, channel)
@@ -170,6 +176,9 @@ function redactLocation(
     mode: block.mode,
   }
   if (block.visibility) out.visibility = block.visibility
+  // The author's words (#390) were already prose in the post; a tag links them,
+  // it does not make them more private.
+  if (block.text) out.text = block.text
   if (block.ecclesiaRef) out.ecclesiaRef = block.ecclesiaRef
   if (block.label) out.label = block.label
   if (shaped.venueName) out.venueName = shaped.venueName

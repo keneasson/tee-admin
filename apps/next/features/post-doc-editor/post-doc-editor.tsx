@@ -31,6 +31,7 @@ import type { EditorState } from 'lexical'
 import type { Block } from '@my/app/types/post'
 import { PostBlockNode } from './post-block-node'
 import { ArmedToolPlugin } from './armed-tool-plugin'
+import { ImagePasteDropPlugin } from './image-insert'
 import { FloatingToolbar } from './floating-toolbar'
 import { EditSessionProvider } from './edit-session'
 import { blocksToDocState, docToBlocks } from '@my/app/features/post-editor/doc-serialization'
@@ -121,6 +122,7 @@ export function PostDocEditor({ initialBlocks = [], onBlocksChange }: PostDocEdi
         <HistoryPlugin />
         <OnChangePlugin onChange={handleChange} ignoreSelectionChange />
         <ArmedToolPlugin armed={armed} onInserted={() => setArmed(null)} />
+        <ImagePasteDropPlugin />
       </div>
       <FloatingToolbar armed={armed} onArm={setArmed} />
       </EditSessionProvider>

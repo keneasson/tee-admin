@@ -99,6 +99,15 @@ export interface BlockBase {
    * post's reach.
    */
   visibility?: Visibility
+  /**
+   * THE AUTHOR'S OWN WORDS for a phrase tagged in their prose (#390): exactly
+   * what they selected — "Bro. Shawn Moynihan (Cambridge Ecclesia)", "January
+   * 15 - 17, 2027", "Cambridge CYC". Tagging LINKS these words to a record or a
+   * value; it never rewrites them, so an inline phrase always renders this text
+   * verbatim and the structured fields are the link behind it. Absent on a block
+   * inserted blank (then the structured fields render, as before).
+   */
+  text?: string
 }
 
 /**
@@ -223,6 +232,12 @@ export interface TimeBlock extends BlockBase {
   endsAt?: string // ISO-8601
   timezone?: string // IANA (e.g. 'America/Toronto')
   display?: string // free-text time when no ISO value (e.g. '7:30pm')
+  /**
+   * A date (or date range) with no clock time — "January 15 - 17, 2027" (#390).
+   * `startsAt` is midnight of the first day and `endsAt` the end of the last,
+   * in `timezone`; renderers show the dates only.
+   */
+  allDay?: boolean
   /**
    * pii:'none' — which reminder(s) to fire before `startsAt`. Unset (or empty)
    * ⇒ defaults to `['eve-of']`, preserving the Phase 4a behaviour exactly.

@@ -32,6 +32,12 @@ import {
   removePerson,
   suggestionToPerson,
 } from '@my/app/features/post-editor/resolvers/person-resolve'
+import {
+  parsePersonPhrase,
+  personSearchName,
+  rankByEcclesia,
+} from '@my/app/features/post-editor/resolvers/phrase-parse'
+import { PhraseHeader, MatchList } from './phrase-link-parts'
 
 export interface PersonResolverProps {
   block: PersonBlock
@@ -51,7 +57,14 @@ async function searchPeople(q: string): Promise<PersonSuggestion[]> {
   }
 }
 
-export function PersonResolver({ block, onChange }: PersonResolverProps) {
+export function PersonResolver(props: PersonResolverProps) {
+  // A name tagged in the author's prose connects their words to a person in the
+  // directory; it is not a speaker form (#390).
+  if (props.block.text?.trim()) return <PhrasePersonLinker block={props.block} onChange={props.onChange} />
+  return <PersonForm {...props} />
+}
+
+function PersonForm({ block, onChange }: PersonResolverProps) {
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<PersonSuggestion[]>([])
   const [searching, setSearching] = useState(false)
@@ -310,6 +323,142 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
         {label}
       </Text>
       {children}
+    </YStack>
+  )
+}
+
+// ---- A tagged name: connect the author's words to a person (#390) ------------
+
+/**
+ * Link "Bro. Shawn Moynihan (Cambridge Ecclesia)" to that brother's record in
+ * the Person Directory, without touching the words. Opens already searching
+ * with the name the words give (titles and the bracketed ecclesia set aside;
+ * the ecclesia puts its members first). The author picks; nothing is picked for
+ * them. No roles, bios or contact fields — the words already say who this is.
+ */
+function PhrasePersonLinker({
+  block,
+  onChange,
+}: {
+  block: PersonBlock
+  onChange: (next: PersonBlock) => void
+}) {
+  const text = block.text ?? ''
+  const parsed = parsePersonPhrase(text)
+  const linkedPerson = block.people.find((p) => p.personId)
+  const [changing, setChanging] = useState(!linkedPerson)
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<PersonSuggestion[]>([])
+  const [searching, setSearching] = useState(false)
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
+
+  // Opening: search the full name; if nobody matches (a spelling variant of the
+  // first name), search the surname. Put the named ecclesia's members first.
+  useEffect(() => {
+    if (!changing) return
+    let cancelled = false
+    void (async () => {
+      setSearching(true)
+      const full = personSearchName(parsed)
+      let found = full.length >= 2 ? await searchPeople(full) : []
+      if (found.length === 0 && parsed.lastName && parsed.lastName.length >= 2) {
+        found = await searchPeople(parsed.lastName)
+      }
+      if (!cancelled) {
+        setResults(rankByEcclesia(found, parsed.ecclesia))
+        setSearching(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // The words are fixed for this block; re-run only when (re)opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changing, text])
+
+  const onQueryChange = useCallback((q: string) => {
+    setQuery(q)
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    if (q.trim().length < 2) return
+    debounceRef.current = setTimeout(async () => {
+      setSearching(true)
+      setResults(await searchPeople(q.trim()))
+      setSearching(false)
+    }, 300)
+  }, [])
+
+  const link = (s: PersonSuggestion) => {
+    const person = suggestionToPerson(s)
+    if (parsed.title) person.title = parsed.title
+    onChange({ ...block, people: [person] })
+    setChanging(false)
+  }
+
+  const unlink = () => {
+    const person: BlockPerson = { id: block.people[0]?.id ?? linkedPerson?.id ?? 'p', firstName: parsed.firstName }
+    if (parsed.lastName) person.lastName = parsed.lastName
+    if (parsed.title) person.title = parsed.title
+    if (parsed.ecclesia) person.ecclesia = parsed.ecclesia
+    onChange({ ...block, people: [person] })
+    setChanging(true)
+  }
+
+  return (
+    <YStack gap="$3">
+      <PhraseHeader text={text} />
+      {linkedPerson && !changing ? (
+        <YStack gap="$2">
+          <XStack alignItems="center" gap="$2" flexWrap="wrap">
+            <Users size={14} color="$blue10" />
+            <Text fontSize="$3" color="$color12">
+              Connected to{' '}
+              <Text fontWeight="700">{[linkedPerson.firstName, linkedPerson.lastName].filter(Boolean).join(' ')}</Text>
+              {linkedPerson.ecclesia ? <Text color="$color10">{` · ${linkedPerson.ecclesia}`}</Text> : null}
+            </Text>
+          </XStack>
+          <XStack gap="$2">
+            <Button size="$2" icon={Search} onPress={() => setChanging(true)}>
+              Change
+            </Button>
+            <Button size="$2" chromeless onPress={unlink}>
+              Disconnect
+            </Button>
+          </XStack>
+        </YStack>
+      ) : (
+        <YStack gap="$2">
+          <Text fontSize="$2" color="$color11">
+            Who in our directory is this?
+          </Text>
+          <MatchList
+            searching={searching}
+            items={results.map((r) => ({
+              key: r.id,
+              title: r.name,
+              subtitle: r.ecclesia,
+              onPick: () => link(r),
+            }))}
+            empty="Nobody in our directory matches this name. Search below, or leave the words as plain text."
+          />
+          <XStack alignItems="center" gap="$2">
+            <Search size={16} color="$color10" />
+            <Input
+              flex={1}
+              value={query}
+              onChangeText={onQueryChange}
+              placeholder="Search by another name…"
+              autoComplete="off"
+              autoCorrect={false}
+              spellCheck={false}
+            />
+          </XStack>
+          {linkedPerson ? (
+            <Button size="$2" chromeless alignSelf="flex-start" onPress={() => setChanging(false)}>
+              Keep the current link
+            </Button>
+          ) : null}
+        </YStack>
+      )}
     </YStack>
   )
 }

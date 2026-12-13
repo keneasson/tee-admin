@@ -85,7 +85,16 @@ export function ArmedToolPlugin({ armed, onInserted }: ArmedToolPluginProps) {
     // as "This element is no longer in the document." the moment the floating
     // editor opened. `$insertNodeToNearestRoot` did not have that problem, so
     // the bug arrived with inline placement.
+    // An image never comes from selected text: the toolbar opens the file
+    // picker itself and places the chosen image (#390), so there is nothing to
+    // arm here.
+    if (armed === 'flyer') return
+
     let convertedId: string | null = null
+    // `discrete` commits this update NOW. Without it Lexical batches the update
+    // to a microtask, the lookup below reads the OLD state, finds no node, and
+    // the editor never opens — the author had to click the phrase a second time
+    // (#390).
     editor.update(() => {
       const sel = $getSelection()
       if (!$isRangeSelection(sel) || sel.isCollapsed()) return
@@ -112,7 +121,7 @@ export function ArmedToolPlugin({ armed, onInserted }: ArmedToolPluginProps) {
       sel.removeText()
       $insertNodeToNearestRoot($createPostBlockNode(block))
       convertedId = block.id
-    })
+    }, { discrete: true })
     if (convertedId) {
       onInserted()
       const key = findNodeKeyByBlockId(editor, convertedId)
@@ -131,7 +140,7 @@ export function ArmedToolPlugin({ armed, onInserted }: ArmedToolPluginProps) {
           const block = makeToolBlock(armed)
           $insertNodeToNearestRoot($createPostBlockNode(block))
           newId = block.id
-        })
+        }, { discrete: true })
         onInserted()
         // Open the freshly-placed element straight into the floating editor —
         // the user never meets an inline form; the element lands as its (empty)

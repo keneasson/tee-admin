@@ -18,6 +18,9 @@ import type { Block } from '@my/app/types/post'
 import { formatPersonName, formatTimeBlock, personRoleLabel } from './post-view-format'
 
 export function inlineSummary(block: Block): string {
+  // A tagged phrase reads exactly as the author wrote it (#390) — the tag is the
+  // link behind the words, never a rewrite of them.
+  if (block.text?.trim()) return block.text
   switch (block.kind) {
     case 'time': {
       if (block.display) return block.display
