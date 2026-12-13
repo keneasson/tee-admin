@@ -13,7 +13,7 @@ import { runSundayJob } from '@/utils/announcements/run'
  */
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
+export const maxDuration = 60 // Hobby plan maximum
 
 async function run(request: NextRequest) {
   const secret = process.env.EMAIL_SENDER_SECRET
