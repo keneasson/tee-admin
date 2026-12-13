@@ -4,20 +4,13 @@ import {
   comingSunday,
   isSunday,
   OPENING_LINE,
+  sundayDocHtml,
   sundayDocTitle,
   VISITORS_PLACEHOLDER,
   type SundayDocInput,
   type SundayDocProgramItem,
 } from '@/utils/announcements/sunday-doc'
-import {
-  cleanFolderName,
-  defaultFolderName,
-  folderIdFromLink,
-  hashAnnouncementsKey,
-  looksLikeAnnouncementsKey,
-  newAnnouncementsKey,
-} from '@/utils/announcements/settings'
-import { appsScriptSource, KEY_PLACEHOLDER } from '@/utils/announcements/apps-script'
+import { cleanFolderName, defaultFolderName, torontoHour, torontoToday } from '@/utils/announcements/settings'
 
 /** The Sunday announcements doc (#376). Placeholder names only. */
 
@@ -220,29 +213,9 @@ describe('notices and ecclesias without a schedule', () => {
 })
 
 describe('settings helpers', () => {
-  it('keys are long, random, and only a hash is kept', () => {
-    const a = newAnnouncementsKey()
-    const b = newAnnouncementsKey()
-    expect(a).not.toBe(b)
-    expect(looksLikeAnnouncementsKey(a)).toBe(true)
-    expect(looksLikeAnnouncementsKey('sa_short')).toBe(false)
-    expect(looksLikeAnnouncementsKey(undefined)).toBe(false)
-    expect(hashAnnouncementsKey(a)).toMatch(/^[0-9a-f]{64}$/)
-    expect(hashAnnouncementsKey(a)).not.toContain(a)
-  })
-
   it('Toronto East defaults to "TEE announcements"', () => {
     expect(defaultFolderName('Toronto East Ecclesia')).toBe('TEE announcements')
     expect(defaultFolderName('Example Ecclesia')).toBe('Announcements')
-  })
-
-  it('takes a folder id from the links Drive gives out', () => {
-    const id = '1AbCdEfGhIjKlMnOpQrStUv'
-    expect(folderIdFromLink(`https://drive.google.com/drive/folders/${id}?usp=sharing`)).toBe(id)
-    expect(folderIdFromLink(`https://drive.google.com/drive/u/0/folders/${id}`)).toBe(id)
-    expect(folderIdFromLink(`https://drive.google.com/open?id=${id}`)).toBe(id)
-    expect(folderIdFromLink(id)).toBe(id)
-    expect(folderIdFromLink('not a link')).toBeNull()
   })
 
   it('folder names: one line, not empty', () => {
@@ -251,25 +224,29 @@ describe('settings helpers', () => {
     expect(cleanFolderName('   ')).toBeNull()
     expect(cleanFolderName(42)).toBeNull()
   })
+
+  it('Toronto date and hour, across daylight time', () => {
+    // 10:00 UTC is 6am in July (EDT) and 5am in January (EST).
+    expect(torontoHour(new Date('2026-07-05T10:00:00Z'))).toBe(6)
+    expect(torontoHour(new Date('2026-01-04T10:00:00Z'))).toBe(5)
+    expect(torontoHour(new Date('2026-01-04T11:00:00Z'))).toBe(6)
+    expect(torontoToday(new Date('2026-12-07T03:00:00Z'))).toBe('2026-12-06')
+  })
 })
 
-describe('the Apps Script', () => {
-  it('has the site and key filled in, a Sunday 6am Toronto trigger, and never makes a second doc', () => {
-    const src = appsScriptSource({ siteUrl: 'https://www.example.test/', ecclesia: 'Example Ecclesia', key: 'sa_abc' })
-    expect(src).toContain("const TEE_ADMIN_URL = 'https://www.example.test';")
-    expect(src).toContain("const ANNOUNCEMENTS_KEY = 'sa_abc';")
-    expect(src).toContain('.onWeekDay(ScriptApp.WeekDay.SUNDAY)')
-    expect(src).toContain('.atHour(6)')
-    expect(src).toContain(".inTimezone('America/Toronto')")
-    expect(src).toContain('getFilesByName(doc.title)')
-    expect(src).toContain('root.createFolder(folderName)')
-    expect(src).toContain('/api/announcements/sunday-doc')
-  })
-
-  it('without a key, a placeholder; quotes in values cannot break out of the string', () => {
-    expect(appsScriptSource({ siteUrl: 'https://x.test', ecclesia: 'E' })).toContain(`'${KEY_PLACEHOLDER}'`)
-    const src = appsScriptSource({ siteUrl: "https://x.test/'+alert(1)+'", ecclesia: 'E */ evil' })
-    expect(src).toContain("\\'+alert(1)+\\'")
-    expect(src).not.toContain('E */ evil')
+describe('the doc as HTML for Drive', () => {
+  it('one paragraph per line, bold kept, blanks kept, text escaped', () => {
+    const html = sundayDocHtml({
+      title: 'Announcements, Dec 13, 2026',
+      sunday: '2026-12-13',
+      paragraphs: [
+        { style: 'bold', text: 'Sunday, December 13, 2026' },
+        { style: 'normal', text: 'Fish & <chips>' },
+        { style: 'blank', text: '' },
+      ],
+    })
+    expect(html).toContain('<p><b>Sunday, December 13, 2026</b></p><p>Fish &amp; &lt;chips&gt;</p><p><br></p>')
+    expect(html).toContain('<title>Announcements, Dec 13, 2026</title>')
+    expect(html).not.toContain('<chips>')
   })
 })

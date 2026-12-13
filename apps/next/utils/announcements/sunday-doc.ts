@@ -1,8 +1,8 @@
 /**
  * The Sunday announcements Google Doc (#376), as plain paragraphs.
  *
- * Built here, on the server, so the Apps Script in the editor's Google account
- * only writes what it is given: it never decides wording. The layout follows
+ * Built here and written into the ecclesia's connected Google Drive as a Google
+ * Doc (see `drive.ts`, `run.ts`). The layout follows
  * the docs the editors have been making by hand:
  *
  *   We welcome [visitors …]   (a reminder: the editor fills it in, or deletes it)
@@ -281,4 +281,23 @@ export function buildSundayDoc(input: SundayDocInput): SundayDoc {
   while (paragraphs.length > 0 && paragraphs[paragraphs.length - 1].style === 'blank') paragraphs.pop()
 
   return { title: sundayDocTitle(sunday), sunday, paragraphs }
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/**
+ * The doc as HTML for Drive to convert into a Google Doc: one paragraph per
+ * line, bold lines in bold, blank lines kept. The same shape as the test doc
+ * the editor approved on 2026-12-06.
+ */
+export function sundayDocHtml(doc: SundayDoc): string {
+  const body = doc.paragraphs
+    .map((p) => {
+      if (p.style === 'blank') return '<p><br></p>'
+      const text = escapeHtml(p.text)
+      return p.style === 'bold' ? `<p><b>${text}</b></p>` : `<p>${text}</p>`
+    })
+    .join('')
+  return `<html><head><meta charset="utf-8"><title>${escapeHtml(doc.title)}</title></head><body style="font-family:Arial">${body}</body></html>`
 }
