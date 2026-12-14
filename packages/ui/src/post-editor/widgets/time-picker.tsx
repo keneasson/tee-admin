@@ -109,7 +109,7 @@ function ProgramPicker({ block, onChange }: TimePickerProps) {
       {days.length <= 1 ? (
         <YStack gap="$1">
           <Text fontSize="$2" color="$color11">
-            {firstDay ? `On ${formatLongDate(firstDay)}.` : 'Which day? Readers in other time zones get their own times once it has one.'}
+            {firstDay ? `On ${formatLongDate(firstDay)}.` : 'Which day?'}
           </Text>
           <Input
             value={firstDay ?? ''}
@@ -138,13 +138,14 @@ function SingleTimePicker({ block, onChange }: TimePickerProps) {
   const allDay = !!block.allDay
   const startWall = utcToWallParts(block.startsAt, tz)
   const endWall = utcToWallParts(block.endsAt, tz)
-  // An all-day block is about days (#390): its stored midnight / 23:59 are never
-  // shown as times.
+  // Dates with no times (#390): the words name the days; the times are the
+  // organisers' to give. The stored midnight / 23:59 only bound the days and are
+  // never shown as times.
   const start = allDay ? { ...startWall, time: '' } : startWall
   const end = allDay ? { ...endWall, time: '' } : endWall
 
-  // No option to tick (#390): the times decide. A date with no time is about
-  // the day(s); giving a time makes it a timed event.
+  // No option to tick (#390): the author gives a time or doesn't. Without one
+  // the post names the days only, and says nothing about when on them.
   const setStart = (date: string, time: string) => {
     if (!date) {
       onChange({ ...block, startsAt: undefined })
@@ -350,10 +351,6 @@ function SingleTimePicker({ block, onChange }: TimePickerProps) {
               />
             </XStack>
           </YStack>
-
-          <Text fontSize="$2" color="$color10">
-            No time means all day.
-          </Text>
 
           <Button
             size="$2"

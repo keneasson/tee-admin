@@ -140,8 +140,8 @@ export function formatTimeBlock(block: TimeBlock): FormattedTime {
         timeLine = timeLine ? `${timeLine} – ${end.timeDisplay}` : end.timeDisplay
       }
     }
-    // A date-only block (#390) is about days, not clock times: midnight and
-    // 23:59 are how it is stored, never what a reader is told.
+    // Dates only (#390): the post names the days and says nothing about the
+    // times; midnight and 23:59 only bound the days, never shown.
     if (block.allDay) timeLine = ''
     return { label: block.label || undefined, dateLine, timeLine }
   }
