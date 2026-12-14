@@ -19,6 +19,21 @@ interface AutoLinkTextProps {
   linkStyle?: React.CSSProperties
 }
 
+/**
+ * A URL in running text rarely ends with punctuation: "see https://x.y." or
+ * "(join online: https://x.y)". Drop trailing .,;:!? and a closing bracket
+ * that has no opening one inside the URL.
+ */
+export function trimUrl(url: string): string {
+  let out = url
+  for (;;) {
+    const last = out.slice(-1)
+    if ('.,;:!?'.includes(last) && out.length > 1) out = out.slice(0, -1)
+    else if (last === ')' && (out.match(/\(/g)?.length ?? 0) < (out.match(/\)/g)?.length ?? 0)) out = out.slice(0, -1)
+    else return out
+  }
+}
+
 /** Parse inline markers (**bold** and URLs) within a single line of text */
 function parseInline(text: string, linkStyle: React.CSSProperties, keyPrefix: string): React.ReactNode[] {
   const parts: React.ReactNode[] = []
@@ -43,7 +58,9 @@ function parseInline(text: string, linkStyle: React.CSSProperties, keyPrefix: st
     } else if (match[3] !== undefined) {
       parts.push(<em key={`${keyPrefix}-i-${match.index}`}>{match[3]}</em>)
     } else {
-      const url = match[0]
+      const url = trimUrl(match[0])
+      // Trailing punctuation goes back into the text: "(join: https://x.y)."
+      INLINE_REGEX.lastIndex = match.index + url.length
       const href = url.startsWith('www.') ? `https://${url}` : url
       parts.push(
         <Link key={`${keyPrefix}-${match.index}`} href={href} style={linkStyle}>

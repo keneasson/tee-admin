@@ -13,7 +13,10 @@ const h = vi.hoisted(() => ({
   safetyNetState: vi.fn(),
   createSendRecord: vi.fn(),
   fromOffices: vi.fn(),
+  memberRecipients: vi.fn(),
 }))
+
+vi.mock('../utils/email/recipient-tier', () => ({ memberRecipients: h.memberRecipients }))
 
 vi.mock('../utils/email/inter-ecclesia-recipients', () => ({ interEcclesiaRecipientsFromOffices: h.fromOffices }))
 
@@ -165,5 +168,29 @@ describe('emailSend — every send names a listId', () => {
     ).rejects.toThrow('DynamoDB unavailable')
     expect(h.resolveSendAudience).not.toHaveBeenCalled()
     expect(h.sesSend).not.toHaveBeenCalled()
+  })
+
+  it('two versions (#398): members get the member email, the rest the public one, or nothing for a members-only post', async () => {
+    h.resolveSendList.mockResolvedValue(NEWSLETTER)
+    h.resolveSendAudience.mockResolvedValue({
+      source: 'registry', listId: NEWSLETTER.listId, topicName: undefined,
+      emails: ['Member@example.org', 'guest@example.org'], stats: {},
+    })
+    h.memberRecipients.mockResolvedValue(new Set(['member@example.org']))
+    const body = () =>
+      Object.fromEntries(h.sesSend.mock.calls.map((c) => [c[0].input.Destination.ToAddresses[0], c[0].input.Content.Simple.Body.Html.Data]))
+
+    await emailSend({ reason: 'post-announcement', emailHtml: '<p>member</p>', emailText: 'm', publicVersion: { html: '<p>public</p>', text: 'p' } })
+    expect(body()).toEqual({ 'Member@example.org': '<p>member</p>', 'guest@example.org': '<p>public</p>' })
+
+    h.sesSend.mockClear()
+    await emailSend({ reason: 'post-announcement', emailHtml: '<p>member</p>', emailText: 'm', publicVersion: null })
+    expect(body()).toEqual({ 'Member@example.org': '<p>member</p>' })
+
+    h.sesSend.mockClear()
+    h.memberRecipients.mockClear()
+    await emailSend({ reason: 'post-announcement', emailHtml: '<p>member</p>', emailText: 'm' })
+    expect(h.memberRecipients).not.toHaveBeenCalled()
+    expect(Object.keys(body())).toHaveLength(2)
   })
 })

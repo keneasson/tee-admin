@@ -222,9 +222,19 @@ describe('POST /api/admin/posts/[id]/send — send', () => {
 
   it('forwards the rendered html/text from getPostAnnouncementContent', async () => {
     await POST(req({ note: 'please share' }), ctx())
-    expect(h.getPostAnnouncementContent).toHaveBeenCalledWith('p1', TENANT, 'please share')
+    expect(h.getPostAnnouncementContent).toHaveBeenCalledWith('p1', TENANT, 'please share', 'member')
+    expect(h.getPostAnnouncementContent).toHaveBeenCalledWith('p1', TENANT, 'please share', 'public')
     const args = h.emailSend.mock.calls[0][0]
     expect(args.emailHtml).toBe('<html>post</html>')
     expect(args.emailText).toBe('post text')
+    expect(args.publicVersion).toEqual({ html: '<html>post</html>', text: 'post text' })
+  })
+
+  it('a members-only post sends nothing to non-members', async () => {
+    h.getPostAnnouncementContent.mockImplementation(async (_id: string, _t: unknown, _n: unknown, audience: string) =>
+      audience === 'public' ? null : ['<html>post</html>', 'post text', 'A post']
+    )
+    await POST(req({}), ctx())
+    expect(h.emailSend.mock.calls[0][0].publicVersion).toBeNull()
   })
 })

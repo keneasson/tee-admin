@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { LocationBlock, PersonBlock, TimeBlock } from '@my/app/types/post'
-import type { Viewer } from '@my/app/utils/viewer-pii'
+import { ANONYMOUS_VIEWER, type Viewer } from '@my/app/utils/viewer-pii'
 import { publicPlaceWords, redactBlock } from '@my/app/utils/redact-post'
 import { readerInline, readerZoneNote } from '@my/ui/src/post-view/reader-inline'
 
 // Smart features for readers (#398): each tag gives a reader what they need,
 // shaped for who is reading. Placeholder names only.
-const anon: Viewer = { assurance: 'anonymous' }
+const anon: Viewer = ANONYMOUS_VIEWER
 const member: Viewer = { assurance: 'authenticated', role: 'member', tenant: 'Toronto East', email: 'm@x.z' }
 
 const person: PersonBlock = {
@@ -59,7 +59,7 @@ describe('place tag', () => {
     expect(publicPlaceWords('341 Example Street, Cambridge', undefined, 'Cambridge')).toBe('a location in Cambridge')
     expect(publicPlaceWords('the hall on Example St', 'Example St', 'Cambridge')).toBe('a location in Cambridge')
     expect(publicPlaceWords('Cambridge CYC', undefined, 'Cambridge')).toBe('Cambridge CYC')
-    const home: LocationBlock = { id: 'l2', kind: 'location', mode: 'venue', text: '12 Example Ave', address: '12 Example Ave', city: 'Guelph' }
+    const home: LocationBlock = { id: 'l2', kind: 'location', mode: 'plain', text: '12 Example Ave', address: '12 Example Ave', city: 'Guelph' }
     expect((redactBlock(home, anon) as LocationBlock).text).toBe('a location in Guelph')
     expect((redactBlock(home, member) as LocationBlock).text).toBe('12 Example Ave')
   })
