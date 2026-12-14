@@ -13,12 +13,12 @@ const TZ = 'America/Toronto'
 
 describe('a tagged phrase keeps the author\'s words', () => {
   it('person: the words stay, the name and ecclesia are read from them', () => {
-    const b = makeSeededToolBlock('person', 'Bro. Shawn Moynihan (Cambridge Ecclesia)') as PersonBlock
-    expect(b.text).toBe('Bro. Shawn Moynihan (Cambridge Ecclesia)')
+    const b = makeSeededToolBlock('person', 'Bro. John Smith (Cambridge Ecclesia)') as PersonBlock
+    expect(b.text).toBe('Bro. John Smith (Cambridge Ecclesia)')
     expect(b.people).toHaveLength(1)
-    expect(b.people[0]).toMatchObject({ firstName: 'Shawn', lastName: 'Moynihan', title: 'Brother', ecclesia: 'Cambridge' })
-    // Never "Brother Bro. Shawn Moynihan".
-    expect(inlineSummary(b)).toBe('Bro. Shawn Moynihan (Cambridge Ecclesia)')
+    expect(b.people[0]).toMatchObject({ firstName: 'John', lastName: 'Smith', title: 'Brother', ecclesia: 'Cambridge' })
+    // Never "Brother Bro. John Smith".
+    expect(inlineSummary(b)).toBe('Bro. John Smith (Cambridge Ecclesia)')
   })
 
   it('location: the words stay even after linking an ecclesia with another venue name', () => {
@@ -54,7 +54,7 @@ describe('a tagged phrase keeps the author\'s words', () => {
 })
 
 describe('redaction of a tagged name', () => {
-  const block = makeSeededToolBlock('person', 'Bro. Shawn Moynihan (Cambridge Ecclesia)') as PersonBlock
+  const block = makeSeededToolBlock('person', 'Bro. John Smith (Cambridge Ecclesia)') as PersonBlock
   const anon = ANONYMOUS_VIEWER
   const member: Viewer = { assurance: 'authenticated', role: 'member', tenant: 'Toronto East', email: 'm@example.invalid' }
 
@@ -62,13 +62,13 @@ describe('redaction of a tagged name', () => {
     const out = redactBlock(block, anon, 'public-web') as PersonBlock
     expect(out.text).toBeUndefined()
     expect(out.people[0].lastName).toBeUndefined()
-    expect(inlineSummary(out)).toContain('Shawn')
-    expect(inlineSummary(out)).not.toContain('Moynihan')
+    expect(inlineSummary(out)).toContain('John')
+    expect(inlineSummary(out)).not.toContain('Smith')
   })
 
   it('at the reveal tier the words are kept', () => {
     const out = redactBlock(block, member, 'public-web') as PersonBlock
-    expect(out.text).toBe('Bro. Shawn Moynihan (Cambridge Ecclesia)')
+    expect(out.text).toBe('Bro. John Smith (Cambridge Ecclesia)')
   })
 
   it('a tagged location keeps its words for everyone', () => {

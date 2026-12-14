@@ -318,9 +318,6 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
   return (
     <YStack>
       <YStack padding="$3" gap="$3" overflow="scroll">
-        <Text fontSize="$2" color="$color10">
-          Editing this {def?.label ?? draft.kind} — the document updates as you type.
-        </Text>
         {/* Purpose-built progressive widgets host their editor HERE in the floating
             tool (never inline in the doc). Kinds not yet redesigned fall back to
             the registry's block-form Editor. */}

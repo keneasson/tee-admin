@@ -597,9 +597,9 @@ function PhraseLocationLinker({
       <PhraseHeader text={text} />
       {linked && !changing ? (
         <YStack gap="$2">
-          <XStack alignItems="center" gap="$2" flexWrap="wrap">
-            <MapPin size={14} color="$blue10" />
-            <Text fontSize="$3" color="$color12">
+          <XStack alignItems="flex-start" gap="$2">
+            <MapPin size={14} color="$blue10" style={{ marginTop: 3, flexShrink: 0 }} />
+            <Text fontSize="$3" color="$color12" flexShrink={1}>
               Connected to <Text fontWeight="700">{block.ecclesiaRef}</Text>
             </Text>
           </XStack>
@@ -615,7 +615,7 @@ function PhraseLocationLinker({
       ) : (
         <YStack gap="$2">
           <Text fontSize="$2" color="$color11">
-            Which ecclesia do these words mean?
+            Which ecclesia is this?
           </Text>
           <MatchList
             searching={searching}
@@ -625,7 +625,7 @@ function PhraseLocationLinker({
               subtitle: [r.city, r.province].filter(Boolean).join(', '),
               onPick: () => link(r),
             }))}
-            empty="No ecclesia found for these words. Search below, or leave them as plain text."
+            empty="No ecclesia by that name. Try another below, or just close this: it reads fine as a place."
           />
           <XStack alignItems="center" gap="$2">
             <Search size={16} color="$color10" />
