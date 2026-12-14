@@ -161,9 +161,9 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
               paddingVertical="$2"
               paddingHorizontal="$3"
               borderRadius="$3"
-              backgroundColor="$yellow2"
+              backgroundColor="$color2"
               borderWidth={1}
-              borderColor="$yellow6"
+              borderColor="$borderColor"
             >
               <Text fontSize="$2" color="$color11" flexShrink={1}>
                 We read this as {formatLongDate(startWall.date)}. It could also mean {formatLongDate(otherReading)}.
@@ -172,8 +172,8 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
                 size="$2"
                 chromeless
                 borderWidth={1}
-                borderColor="$yellow8"
-                hoverStyle={{ backgroundColor: '$yellow4', borderColor: '$yellow9' }}
+                borderColor="$borderColor"
+                hoverStyle={{ backgroundColor: '$color4', borderColor: '$borderColorHover' }}
                 onPress={() => switchToReading(otherReading)}
               >
                 Use {formatLongDate(otherReading)}
