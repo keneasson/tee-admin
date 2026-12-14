@@ -61,6 +61,25 @@ describe('parseDatePhrase (#390)', () => {
     expect(parseDatePhrase('16 January 2027', TODAY)).toEqual({ startDate: '2027-01-16' })
   })
 
+  it('reads number dates day first, as Canada writes them', () => {
+    expect(parseDatePhrase('12-07-2026', TODAY)).toEqual({ startDate: '2026-07-12' })
+    expect(parseDatePhrase('12/07/2026 at 7pm', TODAY)).toEqual({ startDate: '2026-07-12', startTime: '19:00' })
+    expect(parseDatePhrase('12-07-2026', TODAY, { dayFirst: false })).toEqual({ startDate: '2026-12-07' })
+  })
+
+  it('reads a number date the only way it works', () => {
+    expect(parseDatePhrase('12/25/2026', TODAY)).toEqual({ startDate: '2026-12-25' })
+    expect(parseDatePhrase('25/12/2026', TODAY, { dayFirst: false })).toEqual({ startDate: '2026-12-25' })
+  })
+
+  it('reads a dash with no spaces and a date inside a sentence', () => {
+    expect(parseDatePhrase('Jan 15–17, 2027', TODAY)).toEqual({ startDate: '2027-01-15', endDate: '2027-01-17' })
+    expect(parseDatePhrase('Cambridge CYC is hosting January 15 - 17, 2027 with classes', TODAY)).toEqual({
+      startDate: '2027-01-15',
+      endDate: '2027-01-17',
+    })
+  })
+
   it('returns null when there is no calendar date', () => {
     expect(parseDatePhrase('every Wednesday at 7:30pm', TODAY)).toBeNull()
     expect(parseDatePhrase('February 30, 2027', TODAY)).toBeNull()

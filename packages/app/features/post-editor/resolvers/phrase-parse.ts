@@ -9,22 +9,9 @@
  * Pure and I/O-free (unit-tested in plain node).
  */
 
-// ---- Dates -------------------------------------------------------------------
+import * as chrono from 'chrono-node'
 
-const MONTHS: Record<string, number> = {
-  jan: 1, january: 1,
-  feb: 2, february: 2,
-  mar: 3, march: 3,
-  apr: 4, april: 4,
-  may: 5,
-  jun: 6, june: 6,
-  jul: 7, july: 7,
-  aug: 8, august: 8,
-  sep: 9, sept: 9, september: 9,
-  oct: 10, october: 10,
-  nov: 11, november: 11,
-  dec: 12, december: 12,
-}
+// ---- Dates -------------------------------------------------------------------
 
 /** What a date phrase means, as wall-clock parts in the post's timezone. */
 export interface ParsedDatePhrase {
@@ -38,8 +25,20 @@ export interface ParsedDatePhrase {
   endTime?: string
 }
 
+export interface ParseDateOptions {
+  /**
+   * How to read an all-number date such as "12-07-2026". Canada writes the day
+   * first (12 July); the US writes the month first (December 7). Default:
+   * day first. A date that only works one way ("25/12/2026") is read that way.
+   */
+  dayFirst?: boolean
+}
+
 const pad = (n: number) => String(n).padStart(2, '0')
 const ymd = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`
+
+/** "12-07-2026", "12/7/26", "12.07.2026" — a date written only in numbers. */
+const NUMERIC_DATE = /\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})\b/
 
 function validDay(y: number, m: number, d: number): boolean {
   if (m < 1 || m > 12 || d < 1 || d > 31) return false
@@ -47,139 +46,81 @@ function validDay(y: number, m: number, d: number): boolean {
   return dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
 }
 
-/** A year-less date means the next time that date comes round (today counts). */
-function inferYear(m: number, d: number, today: Date): number {
-  const y = today.getFullYear()
-  const thisYear = Date.UTC(y, m - 1, d)
-  const todayUtc = Date.UTC(y, today.getMonth(), today.getDate())
-  return thisYear >= todayUtc ? y : y + 1
+function dateOf(c: chrono.ParsedComponents): string {
+  return ymd(c.get('year') ?? 0, c.get('month') ?? 0, c.get('day') ?? 0)
 }
 
-/** "7:30pm", "7 pm", "19:30", "noon" → 'HH:mm', or undefined. */
-function parseClock(raw: string, fallbackMeridiem?: 'am' | 'pm'): string | undefined {
-  const s = raw.trim().toLowerCase().replace(/\./g, '')
-  if (s === 'noon') return '12:00'
-  if (s === 'midnight') return '00:00'
-  const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$/)
-  if (!m) return undefined
-  let h = Number(m[1])
-  const min = m[2] ? Number(m[2]) : 0
-  const mer = m[3] ? (m[3].startsWith('a') ? 'am' : 'pm') : fallbackMeridiem
-  if (!m[3] && !m[2] && !fallbackMeridiem) return undefined // a bare "7" is not a time
-  if (min > 59) return undefined
-  if (mer) {
-    if (h < 1 || h > 12) return undefined
-    if (mer === 'pm' && h !== 12) h += 12
-    if (mer === 'am' && h === 12) h = 0
-  } else if (h > 23) {
-    return undefined
-  }
-  return `${pad(h)}:${pad(min)}`
-}
-
-const CLOCK = String.raw`(?:noon|midnight|\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?|[ap])?)`
-const DASH = String.raw`\s*(?:-|–|—|to|until|till|through|thru)\s*`
-
-/** Find "7:30pm", or "7 – 9pm" / "10am to 4pm", anywhere in the phrase. */
-function findTimes(s: string): { startTime?: string; endTime?: string } {
-  const range = s.match(new RegExp(String.raw`\b(${CLOCK})${DASH}(${CLOCK})(?![\w:])`, 'i'))
-  if (range) {
-    const endMer = /p/i.test(range[2]) ? 'pm' : /a/i.test(range[2]) ? 'am' : undefined
-    const end = parseClock(range[2])
-    const start = parseClock(range[1], /[ap]/i.test(range[1]) ? undefined : endMer)
-    if (start && end) return { startTime: start, endTime: end }
-  }
-  const single = s.match(new RegExp(String.raw`\b(${CLOCK})(?![\w:])`, 'gi')) ?? []
-  for (const c of single) {
-    // Only a clock with a colon, am/pm or noon counts — never a bare day number.
-    if (!/[:apn]/i.test(c)) continue
-    const t = parseClock(c)
-    if (t) return { startTime: t }
-  }
-  return {}
+function timeOf(c: chrono.ParsedComponents): string | undefined {
+  if (!c.isCertain('hour')) return undefined
+  return `${pad(c.get('hour') ?? 0)}:${pad(c.get('minute') ?? 0)}`
 }
 
 /**
- * Read a date phrase as the author wrote it:
+ * "12-07-2026" → 'YYYY-MM-DD', read day-first or month-first. chrono's own
+ * day-first mode also misreads month-name dates ("January 30 – February 1"),
+ * so all-number dates are read here and everything else goes to chrono.
+ */
+function numericDate(s: string, dayFirst: boolean): string | null {
+  const m = s.match(NUMERIC_DATE)
+  if (!m) return null
+  const a = Number(m[1])
+  const b = Number(m[2])
+  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])
+  const [d1, m1] = dayFirst ? [a, b] : [b, a]
+  if (validDay(y, m1, d1)) return ymd(y, m1, d1)
+  // Only valid the other way round ("25/12/2026" in the US order): read it so.
+  if (validDay(y, d1, m1)) return ymd(y, d1, m1)
+  return null
+}
+
+/**
+ * Read a date phrase as the author wrote it (chrono-node, #219):
  *   "January 15 - 17, 2027"         → 15–17 Jan 2027, no times
  *   "Jan 30 – Feb 1, 2027"          → 30 Jan – 1 Feb 2027
  *   "Saturday, January 16, 2027 at 7:30pm"
  *   "March 3rd 10am – 4pm"          → next 3 March, 10:00–16:00
- *   "2027-01-15"
- * Returns null when no calendar date is found (then the words stay as written
- * and the author can set the date by hand).
+ *   "2027-01-15", "12-07-2026"      → 12 July 2026 (day first)
+ * A year-less date is the next time it comes round. Returns null when no
+ * calendar date is found ("every Wednesday"): then the words stay as written
+ * and the author sets the date by hand.
  */
-export function parseDatePhrase(input: string, today: Date = new Date()): ParsedDatePhrase | null {
-  const s = (input ?? '').replace(/\s+/g, ' ').trim()
+export function parseDatePhrase(
+  input: string,
+  today: Date = new Date(),
+  options: ParseDateOptions = {}
+): ParsedDatePhrase | null {
+  // chrono needs spaces around a range dash: "Jan 15–17" → "Jan 15 - 17".
+  const s = (input ?? '').replace(/\s*[–—]\s*/g, ' - ').replace(/\s+/g, ' ').trim()
   if (!s) return null
-  const times = findTimes(s)
 
-  // ISO 'YYYY-MM-DD' (optionally a second one for a range).
-  const iso = [...s.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)]
-  if (iso.length > 0) {
-    const [a, b] = iso
-    const [y1, m1, d1] = [Number(a[1]), Number(a[2]), Number(a[3])]
-    if (!validDay(y1, m1, d1)) return null
-    const out: ParsedDatePhrase = { startDate: ymd(y1, m1, d1), ...times }
-    if (b && validDay(Number(b[1]), Number(b[2]), Number(b[3]))) {
-      const end = ymd(Number(b[1]), Number(b[2]), Number(b[3]))
-      if (end > out.startDate) out.endDate = end
-    }
+  const numeric = numericDate(s, options.dayFirst ?? true)
+  if (numeric) {
+    // Times still come from chrono, with the date given unambiguously.
+    const rest = chrono.en.parse(s.replace(NUMERIC_DATE, numeric), today, { forwardDate: true })[0]
+    const out: ParsedDatePhrase = { startDate: numeric }
+    const st = rest ? timeOf(rest.start) : undefined
+    const et = rest?.end ? timeOf(rest.end) : undefined
+    if (st) out.startTime = st
+    if (et) out.endTime = et
     return out
   }
 
-  const MON = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`
-  const DAY = String.raw`(\d{1,2})(?:st|nd|rd|th)?`
-  const YEAR = String.raw`(?:,?\s*(\d{4}))?`
+  const hit = chrono.en.parse(s, today, { forwardDate: true })[0]
+  if (!hit) return null
+  const { start, end } = hit
+  // A weekday alone ("every Wednesday") is not a calendar date.
+  if (!start.isCertain('day') || !start.isCertain('month')) return null
 
-  // "Jan 30 – Feb 1, 2027"
-  const cross = s.match(new RegExp(String.raw`\b${MON}\s+${DAY}${YEAR}${DASH}${MON}\s+${DAY}${YEAR}`, 'i'))
-  if (cross) {
-    const m1 = MONTHS[cross[1].toLowerCase()]
-    const d1 = Number(cross[2])
-    const m2 = MONTHS[cross[4].toLowerCase()]
-    const d2 = Number(cross[5])
-    const y2 = cross[6] ? Number(cross[6]) : cross[3] ? Number(cross[3]) : inferYear(m2, d2, today)
-    // A range that crosses New Year ("Dec 30 – Jan 2, 2027") starts the year before.
-    const y1 = cross[3] ? Number(cross[3]) : m1 > m2 ? y2 - 1 : y2
-    if (!validDay(y1, m1, d1) || !validDay(y2, m2, d2)) return null
-    const startDate = ymd(y1, m1, d1)
-    const endDate = ymd(y2, m2, d2)
-    return endDate > startDate ? { startDate, endDate, ...times } : { startDate, ...times }
+  const out: ParsedDatePhrase = { startDate: dateOf(start) }
+  const startTime = timeOf(start)
+  if (startTime) out.startTime = startTime
+  if (end) {
+    const endDate = dateOf(end)
+    if (endDate > out.startDate) out.endDate = endDate
+    const endTime = timeOf(end)
+    if (endTime) out.endTime = endTime
   }
-
-  // "January 15 - 17, 2027"
-  const within = s.match(new RegExp(String.raw`\b${MON}\s+${DAY}${DASH}${DAY}${YEAR}`, 'i'))
-  if (within) {
-    const m = MONTHS[within[1].toLowerCase()]
-    const d1 = Number(within[2])
-    const d2 = Number(within[3])
-    const y = within[4] ? Number(within[4]) : inferYear(m, d1, today)
-    if (!validDay(y, m, d1) || !validDay(y, m, d2) || d2 <= d1) return null
-    return { startDate: ymd(y, m, d1), endDate: ymd(y, m, d2), ...times }
-  }
-
-  // "January 16, 2027" / "Saturday January 16th"
-  const one = s.match(new RegExp(String.raw`\b${MON}\s+${DAY}(?!\d|:)${YEAR}`, 'i'))
-  if (one) {
-    const m = MONTHS[one[1].toLowerCase()]
-    const d = Number(one[2])
-    const y = one[3] ? Number(one[3]) : inferYear(m, d, today)
-    if (!validDay(y, m, d)) return null
-    return { startDate: ymd(y, m, d), ...times }
-  }
-
-  // "16 January 2027"
-  const dayFirst = s.match(new RegExp(String.raw`\b${DAY}\s+${MON}${YEAR}`, 'i'))
-  if (dayFirst) {
-    const d = Number(dayFirst[1])
-    const m = MONTHS[dayFirst[2].toLowerCase()]
-    const y = dayFirst[3] ? Number(dayFirst[3]) : inferYear(m, d, today)
-    if (!validDay(y, m, d)) return null
-    return { startDate: ymd(y, m, d), ...times }
-  }
-
-  return null
+  return out
 }
 
 // ---- People ------------------------------------------------------------------
