@@ -237,9 +237,13 @@ export interface TimeBlock extends BlockBase {
   timezone?: string // IANA (e.g. 'America/Toronto')
   display?: string // free-text time when no ISO value (e.g. '7:30pm')
   /**
-   * A date (or date range) with no clock time — "January 15 - 17, 2027" (#390).
-   * `startsAt` is midnight of the first day and `endsAt` the end of the last,
-   * in `timezone`; renderers show the dates only.
+   * DATES ONLY — the words name days with no clock time: "January 15 - 17,
+   * 2027" (#390). It does NOT mean "all day": a weekend is usually Friday
+   * evening, Saturday afternoon and evening, Sunday morning, and the author
+   * knows which. `startsAt` / `endsAt` (midnight of the first day, 23:59 of
+   * the last, in `timezone`) only bound the days for listing and reminders;
+   * readers are shown the dates and never a time. (Stored key kept as
+   * `allDay` for the posts already saved.)
    */
   allDay?: boolean
   /**

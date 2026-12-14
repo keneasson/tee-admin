@@ -76,7 +76,7 @@ describe('time tag', () => {
     expect(readerZoneNote(time, 'Europe/London')).toBe('12:00am Sunday London time')
   })
 
-  it('adds nothing for a reader in the same zone, or for an all-day date', () => {
+  it('adds nothing for a reader in the same zone, or for dates with no times', () => {
     expect(readerInline(time, 'America/Toronto')).toBe('7:00pm')
     expect(readerInline({ ...time, allDay: true }, 'America/Vancouver')).toBe('7:00pm')
     expect(readerInline(time)).toBe('7:00pm')
