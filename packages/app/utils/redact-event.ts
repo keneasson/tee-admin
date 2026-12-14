@@ -47,9 +47,11 @@ function redactPeople<T extends Person>(
 }
 
 /**
- * Anon location floor: venue name(s) + city/province/country + mode + online
- * meeting; drop street/postal/geo/maps/directions. A private residence is dropped
- * whole. Returns a NEW object carrying only the safe fields.
+ * Anon location floor: venue name(s) + city/province/country + mode; drop
+ * street/postal/geo/maps/directions and the online meeting (link, ID and
+ * password are members only, owner decision 2026-12-13; reported as withheld
+ * 'online'). A private residence is dropped whole. Returns a NEW object
+ * carrying only the safe fields.
  */
 // The location-precise fields the anon floor drops (see LocationInfo).
 const PRECISE_LOCATION_KEYS = ['address', 'postalCode', 'directions', 'parkingInfo', 'mapsUrl', 'lat', 'lng'] as const
@@ -74,7 +76,7 @@ function redactLocationInfo(
   if (loc.city) safe.city = loc.city
   if (loc.province) safe.province = loc.province
   if (loc.country) safe.country = loc.country
-  if (loc.onlineMeeting) safe.onlineMeeting = loc.onlineMeeting
+  if (loc.onlineMeeting) noteWithheld(withheld, 'online')
   return safe
 }
 
