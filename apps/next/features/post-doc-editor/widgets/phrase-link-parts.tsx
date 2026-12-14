@@ -1,25 +1,11 @@
 'use client'
 
 /**
- * Shared pieces of the "connect your words" editors (#390): the tagged words,
- * then the records they could mean, for the author to pick.
+ * Shared pieces of the "connect your words" editors (#390): the records the
+ * tagged words could mean, for the author to pick.
  */
 
 import { YStack, Text, Button, Spinner } from '@my/ui'
-
-/** The tagged words, as they read in the post. */
-export function PhraseHeader({ text }: { text: string }) {
-  return (
-    <YStack gap="$1">
-      <Text fontSize="$1" fontWeight="600" color="$color10" textTransform="uppercase" letterSpacing={0.5}>
-        In your post
-      </Text>
-      <Text fontSize="$4" color="$color12">
-        “{text}”
-      </Text>
-    </YStack>
-  )
-}
 
 export interface MatchItem {
   key: string

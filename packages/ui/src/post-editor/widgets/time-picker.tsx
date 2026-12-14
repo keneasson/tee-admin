@@ -33,6 +33,8 @@ import type { ReminderOffset, TimeBlock } from '@my/app/types/post'
 import { DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@my/app/utils/timezone'
 import { combineWall, utcToWallParts, wallTimeToUtc } from '@my/app/features/post-editor/resolvers/time-resolve'
 import { formatLongDate, numberDateReadings, rewriteNumberDate } from '@my/app/features/post-editor/resolvers/phrase-parse'
+import { timeBlockFromPhrase } from '@my/app/features/post-editor/tool-blocks'
+import { formatTimeBlock } from '../../post-view/post-view-format'
 
 export interface TimePickerProps {
   block: TimeBlock
@@ -137,17 +139,46 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
     onChange({ ...block, remind: next })
   }
 
+  // The words can be edited at any time (above this panel). When they now name
+  // a different date, offer to move the date to match. Not when the words are
+  // an ambiguous number date the author has already settled (box below).
+  const settledReading = !!readings && (startWall.date === readings.dayFirst || startWall.date === readings.monthFirst)
+  const fromWords = block.text?.trim() && !settledReading ? timeBlockFromPhrase(block.text, tz) : null
+  const wordsDiffer =
+    !!fromWords?.startsAt &&
+    (fromWords.startsAt !== block.startsAt ||
+      (fromWords.endsAt ?? null) !== (block.endsAt ?? null) ||
+      !!fromWords.allDay !== allDay)
+  const wordsSummary = (() => {
+    if (!wordsDiffer || !fromWords) return ''
+    const { dateLine, timeLine } = formatTimeBlock({ ...fromWords, text: undefined })
+    return [dateLine, timeLine].filter(Boolean).join(', ')
+  })()
+
   return (
     <YStack gap="$3">
-      {block.text?.trim() ? (
-        // A tagged phrase (#390): the words, then the date read from them.
+      {wordsDiffer && fromWords ? (
+        <Button
+          size="$2"
+          chromeless
+          justifyContent="flex-start"
+          height="auto"
+          paddingVertical="$2"
+          borderWidth={1}
+          borderColor="$borderColor"
+          hoverStyle={{ backgroundColor: '$color4', borderColor: '$borderColorHover' }}
+          onPress={() =>
+            onChange({ ...block, startsAt: fromWords.startsAt, endsAt: fromWords.endsAt, allDay: fromWords.allDay })
+          }
+        >
+          <Text fontSize="$3" color="$color12" flexShrink={1}>
+            {`Match the date to your words: ${wordsSummary}`}
+          </Text>
+        </Button>
+      ) : null}
+      {block.text?.trim() && readings && otherReading ? (
+        // A tagged phrase (#390): help settle what the words mean.
         <YStack gap="$1">
-          <Text fontSize="$1" fontWeight="600" color="$color10" textTransform="uppercase" letterSpacing={0.5}>
-            In your post
-          </Text>
-          <Text fontSize="$4" color="$color12">
-            “{block.text}”
-          </Text>
           {readings && otherReading ? (
             <YStack
               gap="$2"

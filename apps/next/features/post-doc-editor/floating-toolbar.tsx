@@ -24,7 +24,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { $getNodeByKey, BLUR_COMMAND, COMMAND_PRIORITY_LOW, FOCUS_COMMAND } from 'lexical'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
-import { YStack, XStack, Text, Button, Separator } from '@my/ui'
+import { YStack, XStack, Text, Button, Separator, Input } from '@my/ui'
+import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
 import { GripVertical, ChevronDown, ChevronRight, MapPin, Check, X } from '@tamagui/lucide-icons'
 import type {
   Block,
@@ -272,6 +273,16 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
     })
     return found
   })
+  // A tag sitting inside a sentence reads as words; those words are always
+  // editable here, whatever the tag links them to.
+  const [inline] = useState<boolean>(() => {
+    let isInline = false
+    editor.getEditorState().read(() => {
+      const node = $getNodeByKey(nodeKey)
+      if ($isPostBlockNode(node)) isInline = node.isInline()
+    })
+    return isInline
+  })
 
   const writeBack = useCallback(
     (next: Block) => {
@@ -318,6 +329,18 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
   return (
     <YStack>
       <YStack padding="$3" gap="$3" overflow="scroll">
+        {inline && draft.kind !== 'flyer' ? (
+          <YStack gap="$1">
+            <Text fontSize="$1" fontWeight="600" color="$color10" textTransform="uppercase" letterSpacing={0.5}>
+              Words in your post
+            </Text>
+            <Input
+              value={draft.text ?? inlineSummary(draft)}
+              onChangeText={(t) => writeBack({ ...draft, text: t.trim() ? t : undefined })}
+              aria-label="Words in your post"
+            />
+          </YStack>
+        ) : null}
         {/* Purpose-built progressive widgets host their editor HERE in the floating
             tool (never inline in the doc). Kinds not yet redesigned fall back to
             the registry's block-form Editor. */}

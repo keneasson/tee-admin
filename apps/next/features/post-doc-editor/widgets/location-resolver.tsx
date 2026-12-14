@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ecclesiaSearchQueries } from '@my/app/features/post-editor/resolvers/phrase-parse'
 import { slugifyEcclesia } from '@my/app/provider/dynamodb/people-index/keys'
-import { PhraseHeader, MatchList } from './phrase-link-parts'
+import { MatchList } from './phrase-link-parts'
 import { YStack, XStack, Text, Button, Input, Spinner, Separator, TextArea } from '@my/ui'
 import { MapPin, Search, Pencil, ChevronDown, ChevronRight, Globe, Lock } from '@tamagui/lucide-icons'
 import { useRouter } from 'next/navigation'
@@ -594,7 +594,6 @@ function PhraseLocationLinker({
 
   return (
     <YStack gap="$3">
-      <PhraseHeader text={text} />
       {linked && !changing ? (
         <YStack gap="$2">
           <XStack alignItems="flex-start" gap="$2">
