@@ -38,7 +38,7 @@ import {
   rankByEcclesia,
   tidyPersonWords,
 } from '@my/app/features/post-editor/resolvers/phrase-parse'
-import { PhraseHeader, MatchList } from './phrase-link-parts'
+import { MatchList } from './phrase-link-parts'
 
 export interface PersonResolverProps {
   block: PersonBlock
@@ -409,7 +409,6 @@ function PhrasePersonLinker({
 
   return (
     <YStack gap="$3">
-      <PhraseHeader text={text} />
       {linkedPerson && !changing ? (
         <YStack gap="$2">
           <XStack alignItems="flex-start" gap="$2">
