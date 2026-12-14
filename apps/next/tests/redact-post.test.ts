@@ -29,13 +29,11 @@ describe('redactBlock — PiiClass name (PersonBlock)', () => {
     ],
   }
 
-  it('anon / public-web → first name only, no lastName on the object; id (pii:none) carried', () => {
+  it('anon / public-web → first name only (no surname, title or ecclesia); id (pii:none) carried', () => {
     const r = redactBlock(block, anon) as PersonBlock
     expect(r.people[0]).toEqual({
       id: 'ppl-1',
       firstName: 'Joshua',
-      ecclesia: 'Toronto East',
-      title: 'Brother',
     })
     expect(r.people[0]).not.toHaveProperty('lastName')
   })

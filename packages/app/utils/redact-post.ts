@@ -118,9 +118,12 @@ function redactPerson(
       // directory. redactPerson rebuilds by allowlist, so omitting it here is
       // what keeps it out — it is never carried by accident.
       if (p.personId && canRevealPii(viewer, channel)) out.personId = p.personId
-      // pii:'none' — always carried.
-      if (p.ecclesia) out.ecclesia = p.ecclesia
-      if (p.title) out.title = p.title
+      // The public reads a first name only ("John", owner decision
+      // 2026-12-13); title and ecclesia come with the full name.
+      if (canRevealPii(viewer, channel)) {
+        if (p.ecclesia) out.ecclesia = p.ecclesia
+        if (p.title) out.title = p.title
+      }
       if (typeof p.age === 'number') out.age = p.age
       if (p.label) out.label = p.label
       return out
@@ -178,15 +181,33 @@ function redactLocation(
   if (block.visibility) out.visibility = block.visibility
   // The author's words (#390) were already prose in the post; a tag links them,
   // it does not make them more private.
-  if (block.text) out.text = block.text
+  // But words that spell out a street address read as the town for the
+  // public: "a location in Cambridge", not "341 This Place, Cambridge".
+  if (block.text) out.text = publicPlaceWords(block.text, block.address, shaped.city)
   if (block.ecclesiaRef) out.ecclesiaRef = block.ecclesiaRef
   if (block.label) out.label = block.label
   if (shaped.venueName) out.venueName = shaped.venueName
   if (shaped.city) out.city = shaped.city
   if (shaped.province) out.province = shaped.province
   if (block.country) out.country = block.country
-  if (block.onlineMeeting) out.onlineMeeting = block.onlineMeeting
+  if (block.onlineMeeting || block.onlineWithheld) {
+    out.onlineWithheld = true
+    noteWithheld(withheld, 'online')
+  }
   return out
+}
+
+/**
+ * The author's place words, safe for the public. Words naming a hall, an
+ * ecclesia or a town stay as written. Words that contain the street address,
+ * or a house number ("341 Main St"), become "a location in {town}" (so "Supper
+ * is at …" still reads), or "a private location" when no town is known.
+ */
+export function publicPlaceWords(text: string, address: string | undefined, city: string | undefined): string {
+  const hasAddress =
+    (!!address && text.toLowerCase().includes(address.toLowerCase())) || /\b\d{1,6}[a-z]?\s+[a-z]/i.test(text)
+  if (!hasAddress) return text
+  return city ? `a location in ${city}` : 'a private location'
 }
 
 function redactRegistration(

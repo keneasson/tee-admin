@@ -11,6 +11,7 @@ import { Anchor, Paragraph, Text, YStack } from 'tamagui'
  *   - `**bold**`, `*italic*`, `***both***`
  *   - `- ` or `* ` bullet lists
  *   - bare URLs / www. links (auto-linked)
+ *   - `[words](https://…)` or `[words](/path)` links (a tag's link in a post, #398)
  *
  * Two modes:
  *   - block (default): full layout — headings, lists, paragraphs with breaks.
@@ -19,10 +20,11 @@ import { Anchor, Paragraph, Text, YStack } from 'tamagui'
  *     card previews.
  */
 
-// Matches ***bold+italic*** OR **bold** OR *italic* OR a URL (http(s):// or www.).
-// Bold-italic and bold come FIRST so `**x**` is never mis-read as `*` + `*x*`.
+// Matches [words](link) OR ***bold+italic*** OR **bold** OR *italic* OR a URL
+// (http(s):// or www.). A link comes first so its URL is not auto-linked twice;
+// bold-italic and bold before italic so `**x**` is never read as `*` + `*x*`.
 const INLINE_REGEX =
-  /\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|(?:https?:\/\/|www\.)[^\s<>[\]{}|\\^`"']+/gi
+  /\[([^\]\n]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)|\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|(?:https?:\/\/|www\.)[^\s<>[\]{}|\\^`"']+/gi
 const HEADING_REGEX = /^(#{1,3})\s+(.+)$/
 const BULLET_REGEX = /^\s*[-*]\s+(.+)$/
 
@@ -41,22 +43,35 @@ function parseInline(text: string, keyPrefix: string): React.ReactNode[] {
       parts.push(text.slice(lastIndex, match.index))
     }
 
-    if (match[1] !== undefined) {
+    if (match[1] !== undefined && match[2] !== undefined) {
+      const internal = match[2].startsWith('/')
       parts.push(
-        <Text key={`${keyPrefix}-bi-${match.index}`} fontWeight="700" fontStyle="italic">
+        <Anchor
+          key={`${keyPrefix}-l-${match.index}`}
+          href={match[2]}
+          {...(internal ? {} : { target: '_blank' })}
+          color="$primary"
+          textDecorationLine="underline"
+        >
           {match[1]}
-        </Text>
-      )
-    } else if (match[2] !== undefined) {
-      parts.push(
-        <Text key={`${keyPrefix}-b-${match.index}`} fontWeight="700">
-          {match[2]}
-        </Text>
+        </Anchor>
       )
     } else if (match[3] !== undefined) {
       parts.push(
-        <Text key={`${keyPrefix}-i-${match.index}`} fontStyle="italic">
+        <Text key={`${keyPrefix}-bi-${match.index}`} fontWeight="700" fontStyle="italic">
           {match[3]}
+        </Text>
+      )
+    } else if (match[4] !== undefined) {
+      parts.push(
+        <Text key={`${keyPrefix}-b-${match.index}`} fontWeight="700">
+          {match[4]}
+        </Text>
+      )
+    } else if (match[5] !== undefined) {
+      parts.push(
+        <Text key={`${keyPrefix}-i-${match.index}`} fontStyle="italic">
+          {match[5]}
         </Text>
       )
     } else {

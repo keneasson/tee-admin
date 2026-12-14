@@ -126,3 +126,28 @@ describe('redactEventForViewer — reports what it withheld', () => {
     expect(redactEventForViewer(plain, ANONYMOUS_VIEWER).withheld).toBeUndefined()
   })
 })
+
+describe('redactEventForViewer — online meeting (#398)', () => {
+  const online = {
+    id: 'e2',
+    title: 'Online class',
+    type: 'general',
+    location: {
+      name: 'TE Hall',
+      city: 'Toronto',
+      onlineMeeting: { platform: 'zoom', link: 'https://zoom.us/j/999', meetingId: '999', password: 'pw-secret' },
+    },
+  } as unknown as Event
+
+  it('the public gets no link, ID or password, and is told there is one', () => {
+    const r = redactEventForViewer(online, ANONYMOUS_VIEWER)
+    expect(JSON.stringify(r)).not.toContain('pw-secret')
+    expect(JSON.stringify(r)).not.toContain('zoom.us')
+    expect(r.withheld).toContain('online')
+  })
+
+  it('a member gets the meeting', () => {
+    const r = redactEventForViewer(online, member)
+    expect((r.location as any).onlineMeeting.password).toBe('pw-secret')
+  })
+})

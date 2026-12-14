@@ -208,7 +208,11 @@ export interface LocationBlock extends BlockBase {
   mapsUrl?: string // pii:'location-precise'
   /** Author toggle: a private residence is hidden whole for anon (design §8.1). */
   privateResidence?: boolean
-  onlineMeeting?: OnlineMeetingInfo // pii:'none' — virtual meeting link/details
+  // Members only (owner decision 2026-12-13): the link, ID and password let
+  // anyone into the meeting. Below the reveal tier it is dropped and
+  // `onlineWithheld` says there is one ("Also online, for members").
+  onlineMeeting?: OnlineMeetingInfo
+  onlineWithheld?: boolean
 }
 
 /**
