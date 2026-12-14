@@ -40,6 +40,7 @@ import { getBlockDef } from '@my/ui/src/post-editor/registry'
 import { registerDefaultBlocks } from '@my/ui/src/post-editor/register-default-blocks'
 import { TOOLS, type ToolKind } from '@my/app/features/post-editor/tool-blocks'
 import { useEditSession } from './edit-session'
+import { keyboardInset } from './keyboard-inset'
 import { $isPostBlockNode } from './post-block-node'
 import { LocationResolver } from './widgets/location-resolver'
 import { PersonResolver } from './widgets/person-resolver'
@@ -78,6 +79,21 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
     mq.addEventListener('change', update)
     return () => mq.removeEventListener('change', update)
   }, [])
+  // The part of the screen the keyboard leaves visible: the panel sits on top
+  // of the keyboard, never behind it.
+  const [view, setView] = useState<{ inset: number; height: number } | null>(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!touch || !vv) return
+    const update = () => setView({ inset: keyboardInset(window.innerHeight, vv.height, vv.offsetTop), height: vv.height })
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [touch])
   useEffect(
     () =>
       editor.registerUpdateListener(({ editorState }) => {
@@ -149,13 +165,40 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
   const visible = touch
     ? armed != null || editing || (focused && hasSelection)
     : focused || hoverToolbar || armed != null || editing
+
+  // Phones: the panel must not hide the words being worked on. Give the page
+  // room to scroll past the panel, then bring the selection (or the open tag)
+  // to just above it.
+  const panelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!touch || !visible || !panel) return
+    const before = document.body.style.paddingBottom
+    // Room for the panel AND the keyboard under it.
+    document.body.style.paddingBottom = `${panel.offsetHeight + (view?.inset ?? 0) + 16}px`
+    const sel = window.getSelection()
+    const target = editingKey
+      ? editor.getElementByKey(editingKey)?.getBoundingClientRect()
+      : sel && sel.rangeCount > 0
+        ? sel.getRangeAt(0).getBoundingClientRect()
+        : undefined
+    const panelTop = panel.getBoundingClientRect().top
+    if (target && target.height > 0 && target.bottom > panelTop - 12) {
+      window.scrollBy({ top: target.bottom - panelTop + 24, behavior: 'smooth' })
+    }
+    return () => {
+      document.body.style.paddingBottom = before
+    }
+  }, [touch, visible, editingKey, view?.inset, editor])
+
   if (!visible) return null
 
   return (
     <div
+      ref={panelRef}
       style={
         touch
-          ? { position: 'fixed', left: 8, right: 8, bottom: 8, zIndex: 1000 }
+          ? { position: 'fixed', left: 8, right: 8, bottom: 8 + (view?.inset ?? 0), zIndex: 1000 }
           : { position: 'fixed', left: pos.x, top: pos.y, zIndex: 1000, width: editing ? 320 : 244 }
       }
       onMouseEnter={touch ? undefined : () => setHoverToolbar(true)}
@@ -174,7 +217,7 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
         shadowOffset={{ width: 0, height: 4 }}
         elevation="$4"
         overflow="hidden"
-        maxHeight={touch ? '50vh' : '80vh'}
+        maxHeight={touch ? (view ? Math.round(view.height * 0.5) : '50vh') : '80vh'}
       >
         {/* Drag handle / header — a native div so DOM mouse-drag is reliable. */}
         <div onMouseDown={onHandleDown} style={{ cursor: 'grab' }}>
