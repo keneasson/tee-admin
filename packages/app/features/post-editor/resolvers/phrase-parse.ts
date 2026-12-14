@@ -157,6 +157,118 @@ export function parseDatePhrase(
   return out
 }
 
+// ---- Programs ----------------------------------------------------------------
+
+/** A line that starts with a clock time: "2:00pm", "3:pm", "3:30", "10am". */
+const SLOT_LINE = /^\s*(\d{1,2})(?:[:.](\d{2})?)?\s*(a\.?m\.?|p\.?m\.?)?(?=[\s\-–—:,]|$)\s*[-–—:,]?\s*(.*)$/i
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+export interface ParsedSlot {
+  day?: string
+  time: string
+  until?: string
+  what: string
+  who?: string
+  line: string
+}
+
+/** True for a line that is a time slot: needs a colon or am/pm, so "3 classes" is not one. */
+function slotParts(line: string): { h: number; m: number; mer?: 'am' | 'pm'; rest: string } | null {
+  const m = SLOT_LINE.exec(line)
+  if (!m) return null
+  const hasColon = /^\s*\d{1,2}[:.]/.test(line)
+  if (!hasColon && !m[3]) return null
+  const h = Number(m[1])
+  const min = m[2] ? Number(m[2]) : 0
+  if (h > 23 || min > 59) return null
+  const mer = m[3] ? (m[3].toLowerCase().startsWith('a') ? 'am' : 'pm') : undefined
+  return { h, m: min, mer, rest: (m[4] ?? '').trim() }
+}
+
+/** "Class 1 - Joab" → what "Class 1", who "Joab". A name is 1–4 capitalised words. */
+function whatAndWho(rest: string): { what: string; who?: string } {
+  const i = Math.max(rest.lastIndexOf(' - '), rest.lastIndexOf(' – '), rest.lastIndexOf(' — '))
+  if (i > 0) {
+    const who = rest.slice(i + 3).trim()
+    if (/^(?:(?:Bro|Sis|Brother|Sister|Mr|Mrs|Ms|Dr)\.?\s+)?[A-Z][\w'’.-]*(?:\s+[A-Z][\w'’.-]*){0,3}$/.test(who)) {
+      return { what: rest.slice(0, i).trim(), who }
+    }
+  }
+  return { what: rest }
+}
+
+function nextWeekday(fromIso: string, weekday: number): string {
+  const d = new Date(`${fromIso}T12:00:00Z`)
+  const add = (weekday - d.getUTCDay() + 7) % 7
+  d.setUTCDate(d.getUTCDate() + add)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Read a pasted program (#398): several lines that start with times. Returns
+ * null unless at least two lines are slots.
+ *
+ *  - "3:pm" reads as 3pm; a time with no am/pm takes the one before it, and
+ *    turns pm when it would otherwise go backwards ("3:30" after 3pm).
+ *    The first bare time reads as pm for 1–7 o'clock, am for 8–11.
+ *  - Each slot runs until the next one starts on the same day.
+ *  - A line such as "Saturday" or "Jan 16" starts the next day's slots; days
+ *    are worked out from `startDate` (the event's date) when there is one.
+ */
+export function parseProgram(text: string, startDate?: string, today: Date = new Date()): ParsedSlot[] | null {
+  const lines = (text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const slots: ParsedSlot[] = []
+  let day = startDate
+  let prevMinutes = -1
+  let prevMer: 'am' | 'pm' | undefined
+  for (const line of lines) {
+    const parts = slotParts(line)
+    if (!parts) {
+      // A day heading starts the next day's slots.
+      const word = line.toLowerCase().replace(/[^a-z]/g, '')
+      const wd = WEEKDAYS.indexOf(word)
+      if (wd >= 0 && day) {
+        day = nextWeekday(slots.length ? addDays(day, 1) : day, wd)
+        prevMinutes = -1
+        prevMer = undefined
+        continue
+      }
+      const d = parseDatePhrase(line, today)
+      if (d && !d.startTime) {
+        day = d.startDate
+        prevMinutes = -1
+        prevMer = undefined
+      }
+      continue
+    }
+    let { h } = parts
+    let mer = parts.mer ?? (h > 12 ? undefined : prevMer)
+    if (!parts.mer && prevMer === undefined && h <= 12) mer = h >= 8 && h <= 11 ? 'am' : 'pm'
+    if (mer === 'pm' && h < 12) h += 12
+    if (mer === 'am' && h === 12) h = 0
+    let minutes = h * 60 + parts.m
+    if (!parts.mer && minutes < prevMinutes && h < 12) {
+      h += 12
+      minutes += 12 * 60
+    }
+    prevMinutes = minutes
+    prevMer = h >= 12 ? 'pm' : 'am'
+    const time = `${String(h).padStart(2, '0')}:${String(parts.m).padStart(2, '0')}`
+    const slot: ParsedSlot = { time, line, ...whatAndWho(parts.rest) }
+    if (day) slot.day = day
+    const prev = slots[slots.length - 1]
+    if (prev && prev.day === slot.day && prev.time < time) prev.until = time
+    slots.push(slot)
+  }
+  return slots.length >= 2 ? slots : null
+}
+
+function addDays(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
 // ---- People ------------------------------------------------------------------
 
 const TITLE_WORDS: Record<string, string | undefined> = {

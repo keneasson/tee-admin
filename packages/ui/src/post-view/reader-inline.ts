@@ -13,7 +13,8 @@
  * what is there. Pure (unit-tested in plain node).
  */
 
-import type { Block } from '@my/app/types/post'
+import type { Block, TimeBlock } from '@my/app/types/post'
+import { wallTimeToUtc } from '@my/app/features/post-editor/resolvers/time-resolve'
 import {
   DEFAULT_TIMEZONE,
   formatDateInTimezone,
@@ -80,4 +81,49 @@ export function emailInline(block: Block): string {
   if (block.onlineMeeting?.link) return `${words} (join online: ${block.onlineMeeting.link})`
   if (block.onlineWithheld) return `${words} (also online, for members)`
   return words
+}
+
+/** One program line as a reader gets it. */
+export interface ProgramLine {
+  line: string
+  /** "4:00pm Los Angeles time" when the reader is in another zone. */
+  note: string
+  /** On the day: the slot happening now, or the one coming next. */
+  status?: 'now' | 'next'
+}
+
+/**
+ * A program's lines (#398): exactly as typed, plus each slot in the reader's
+ * zone and "now" / "next" on the day. A slot with no date (the post has no
+ * date tag yet) gets no note.
+ */
+export function programLines(block: TimeBlock, readerZone?: string, now?: Date): ProgramLine[] {
+  const zone = block.timezone || DEFAULT_TIMEZONE
+  const out: ProgramLine[] = []
+  let nextMarked = false
+  for (const slot of block.slots ?? []) {
+    const startsAt = slot.day ? wallTimeToUtc(`${slot.day}T${slot.time}`, zone) : undefined
+    const endsAt = slot.day && slot.until ? wallTimeToUtc(`${slot.day}T${slot.until}`, zone) : undefined
+    const item: ProgramLine = {
+      line: slot.line,
+      note: startsAt ? readerZoneNote({ id: '', kind: 'time', timezone: zone, startsAt }, readerZone) : '',
+    }
+    if (now && startsAt) {
+      const s = new Date(startsAt).getTime()
+      const e = endsAt ? new Date(endsAt).getTime() : s + 60 * 60 * 1000
+      const t = now.getTime()
+      const sameDay = new Date(startsAt).toDateString() === now.toDateString()
+      if (t >= s && t < e) item.status = 'now'
+      else if (!nextMarked && t < s && sameDay) {
+        item.status = 'next'
+        nextMarked = true
+      }
+    }
+    out.push(item)
+  }
+  if (out.some((l) => l.status === 'now')) {
+    // "next" only matters between slots; during one, the next line is obvious.
+    for (const l of out) if (l.status === 'next') delete l.status
+  }
+  return out
 }

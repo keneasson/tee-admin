@@ -23,6 +23,7 @@ import type {
   PersonBlock,
   Post,
   RegistrationBlock,
+  TimeBlock,
   Visibility,
 } from '../types/post'
 import {
@@ -244,6 +245,36 @@ function redactRegistration(
  * (time, flyer, link, text) pass through unchanged — text/flyer are protected by
  * their `visibility` reach gate, not by field scrubbing.
  */
+/**
+ * A program's names (#398): the public reads "Class 1 - Joab", never a
+ * surname — the same first-name rule as a Person tag. The lines are otherwise
+ * kept as typed. A time block with no slots passes through untouched.
+ */
+function redactProgram(block: TimeBlock, viewer: Viewer, channel: Channel, withheld: Withheld): TimeBlock {
+  if (!block.slots?.length || canRevealPii(viewer, channel)) return block
+  let text = block.text
+  let changed = false
+  const slots = block.slots.map((slot) => {
+    if (!slot.who) return slot
+    const first = publicFirstName(slot.who)
+    if (first === slot.who) return slot
+    changed = true
+    if (text) text = text.split(slot.who).join(first)
+    return { ...slot, who: first, line: slot.line.split(slot.who).join(first) }
+  })
+  if (!changed) return block
+  noteWithheld(withheld, 'name')
+  const out: TimeBlock = { ...block, slots }
+  if (text !== undefined) out.text = text
+  return out
+}
+
+/** "Bro. John Smith" → "John"; "Joab" → "Joab". */
+export function publicFirstName(name: string): string {
+  const words = name.replace(/^(?:Bro|Sis|Brother|Sister|Mr|Mrs|Ms|Dr)\.?\s+/i, '').trim().split(/\s+/)
+  return words[0] || name
+}
+
 export function redactBlock(
   block: Block,
   viewer: Viewer,
@@ -257,8 +288,9 @@ export function redactBlock(
       return redactLocation(block, viewer, channel, withheld)
     case 'registration':
       return redactRegistration(block, viewer, channel, withheld)
-    case 'text':
     case 'time':
+      return redactProgram(block, viewer, channel, withheld)
+    case 'text':
     case 'flyer':
     case 'link':
       return block

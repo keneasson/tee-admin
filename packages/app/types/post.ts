@@ -247,6 +247,28 @@ export interface TimeBlock extends BlockBase {
    * ⇒ defaults to `['eve-of']`, preserving the Phase 4a behaviour exactly.
    */
   remind?: ReminderOffset[]
+  /**
+   * A program (#398): the words are several lines that start with times
+   * ("2:00pm Class 1 - Joab"). Each line is a slot. The lines stay as typed on
+   * `text`; the slots are the data behind them. pii: `who` is a person's name.
+   */
+  slots?: ProgramSlot[]
+}
+
+/** One line of a program, as wall-clock time in the block's `timezone`. */
+export interface ProgramSlot {
+  /** 'YYYY-MM-DD' when the program names its days; else the block's own date. */
+  day?: string
+  /** 'HH:mm' 24h */
+  time: string
+  /** 'HH:mm' 24h — the next slot's start on the same day. */
+  until?: string
+  /** What happens ("Class 1", "break"). */
+  what: string
+  /** Who leads it, as written ("Joab"). */
+  who?: string
+  /** The line exactly as typed. */
+  line: string
 }
 
 /** PDF/image attachment. PII can be baked into pixels — unredactable — so under a
