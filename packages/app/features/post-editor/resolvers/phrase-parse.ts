@@ -80,14 +80,23 @@ function numericDate(s: string, dayFirst: boolean): string | null {
  * ("25/12/2026", "07-07-2026"). The editor offers the other reading; the
  * author, who knows the event, decides.
  */
-export function numberDateReadings(text: string): { dayFirst: string; monthFirst: string } | null {
+export function numberDateReadings(text: string): { raw: string; dayFirst: string; monthFirst: string } | null {
   const m = (text ?? '').match(NUMERIC_DATE)
   if (!m) return null
   const a = Number(m[1])
   const b = Number(m[2])
   const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])
   if (a === b || !validDay(y, b, a) || !validDay(y, a, b)) return null
-  return { dayFirst: ymd(y, b, a), monthFirst: ymd(y, a, b) }
+  return { raw: m[0], dayFirst: ymd(y, b, a), monthFirst: ymd(y, a, b) }
+}
+
+/**
+ * Swap the number date in the author's words for the chosen day in words:
+ * ("12-07-2026 at 11am", '2026-07-12') → "July 12, 2026 at 11am".
+ * Only when the author asks; the rest of their words are untouched.
+ */
+export function rewriteNumberDate(text: string, isoDate: string): string {
+  return text.replace(NUMERIC_DATE, formatLongDate(isoDate))
 }
 
 /** 'YYYY-MM-DD' → "July 12, 2026". */

@@ -3,6 +3,7 @@ import {
   ecclesiaSearchQueries,
   formatLongDate,
   numberDateReadings,
+  rewriteNumberDate,
   parseDatePhrase,
   parsePersonPhrase,
   personSearchName,
@@ -138,14 +139,18 @@ describe('ecclesiaSearchQueries (#390)', () => {
 
 describe('numberDateReadings (#219)', () => {
   it('gives both readings when a number date could mean two days', () => {
-    expect(numberDateReadings('12-07-2026')).toEqual({ dayFirst: '2026-07-12', monthFirst: '2026-12-07' })
-    expect(numberDateReadings('Sunday 3/4/27 at 11am')).toEqual({ dayFirst: '2027-04-03', monthFirst: '2027-03-04' })
+    expect(numberDateReadings('12-07-2026')).toEqual({ raw: '12-07-2026', dayFirst: '2026-07-12', monthFirst: '2026-12-07' })
+    expect(numberDateReadings('Sunday 3/4/27 at 11am')).toEqual({ raw: '3/4/27', dayFirst: '2027-04-03', monthFirst: '2027-03-04' })
   })
 
   it('gives nothing when the date can only mean one day', () => {
     expect(numberDateReadings('25/12/2026')).toBeNull()
     expect(numberDateReadings('07-07-2026')).toBeNull()
     expect(numberDateReadings('January 15 - 17, 2027')).toBeNull()
+  })
+
+  it('writes the chosen day into the words only when asked', () => {
+    expect(rewriteNumberDate('Memorial on 12-07-2026 at 11am', '2026-12-07')).toBe('Memorial on December 7, 2026 at 11am')
   })
 
   it('writes dates out in words', () => {

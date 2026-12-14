@@ -28,11 +28,11 @@
 import { useState } from 'react'
 import { YStack, XStack, Text, Input, Separator } from 'tamagui'
 import { Button } from '../../Button'
-import { Clock, CheckSquare, Square, ChevronDown, ChevronRight } from '@tamagui/lucide-icons'
+import { Check, Clock, CheckSquare, Square, ChevronDown, ChevronRight } from '@tamagui/lucide-icons'
 import type { ReminderOffset, TimeBlock } from '@my/app/types/post'
 import { DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@my/app/utils/timezone'
 import { combineWall, utcToWallParts, wallTimeToUtc } from '@my/app/features/post-editor/resolvers/time-resolve'
-import { formatLongDate, numberDateReadings } from '@my/app/features/post-editor/resolvers/phrase-parse'
+import { formatLongDate, numberDateReadings, rewriteNumberDate } from '@my/app/features/post-editor/resolvers/phrase-parse'
 
 export interface TimePickerProps {
   block: TimeBlock
@@ -105,7 +105,8 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
   }
 
   // "12-07-2026" can mean 12 July or December 7 (#219). We read it day first,
-  // as Canada writes dates, and offer the other reading: the author knows.
+  // as Canada writes dates, offer both, and offer to write the chosen one out
+  // in words. The author knows the event; nothing is forced.
   const readings = block.text ? numberDateReadings(block.text) : null
   const otherReading =
     readings && startWall.date === readings.dayFirst
@@ -139,8 +140,7 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
   return (
     <YStack gap="$3">
       {block.text?.trim() ? (
-        // A tagged phrase (#390): the words stay as written; below is the date
-        // they mean, read from them.
+        // A tagged phrase (#390): the words, then the date read from them.
         <YStack gap="$1">
           <Text fontSize="$1" fontWeight="600" color="$color10" textTransform="uppercase" letterSpacing={0.5}>
             In your post
@@ -148,16 +148,9 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
           <Text fontSize="$4" color="$color12">
             “{block.text}”
           </Text>
-          <Text fontSize="$2" color="$color10">
-            {block.startsAt
-              ? 'These words stay exactly as you wrote them. This is the date they mean:'
-              : 'These words stay as you wrote them. Set the date they mean:'}
-          </Text>
-          {otherReading ? (
-            <XStack
-              alignItems="center"
+          {readings && otherReading ? (
+            <YStack
               gap="$2"
-              flexWrap="wrap"
               paddingVertical="$2"
               paddingHorizontal="$3"
               borderRadius="$3"
@@ -165,20 +158,39 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
               borderWidth={1}
               borderColor="$borderColor"
             >
-              <Text fontSize="$2" color="$color11" flexShrink={1}>
-                We read this as {formatLongDate(startWall.date)}. It could also mean {formatLongDate(otherReading)}.
+              <Text fontSize="$2" color="$color11">
+                {readings.raw} could be either date:
               </Text>
+              <XStack gap="$2" flexWrap="wrap">
+                {[readings.dayFirst, readings.monthFirst].map((d) => {
+                  const chosen = d === startWall.date
+                  return (
+                    <Button
+                      key={d}
+                      size="$2"
+                      chromeless
+                      borderWidth={1}
+                      borderColor={chosen ? '$color10' : '$borderColor'}
+                      backgroundColor={chosen ? '$color4' : 'transparent'}
+                      hoverStyle={{ backgroundColor: '$color4', borderColor: '$borderColorHover' }}
+                      icon={chosen ? Check : undefined}
+                      onPress={() => (chosen ? undefined : switchToReading(d))}
+                    >
+                      {formatLongDate(d)}
+                    </Button>
+                  )
+                })}
+              </XStack>
               <Button
                 size="$2"
                 chromeless
-                borderWidth={1}
-                borderColor="$borderColor"
-                hoverStyle={{ backgroundColor: '$color4', borderColor: '$borderColorHover' }}
-                onPress={() => switchToReading(otherReading)}
+                justifyContent="flex-start"
+                hoverStyle={{ backgroundColor: '$color4' }}
+                onPress={() => onChange({ ...block, text: rewriteNumberDate(block.text ?? '', startWall.date) })}
               >
-                Use {formatLongDate(otherReading)}
+                {`Write it as “${formatLongDate(startWall.date)}” in the post`}
               </Button>
-            </XStack>
+            </YStack>
           ) : null}
         </YStack>
       ) : (
