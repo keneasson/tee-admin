@@ -74,6 +74,31 @@ function numericDate(s: string, dayFirst: boolean): string | null {
 }
 
 /**
+ * Both ways to read an all-number date, when both are real and different:
+ * "12-07-2026" → { dayFirst: '2026-07-12', monthFirst: '2026-12-07' }.
+ * Null when the words hold no number date or it can only mean one day
+ * ("25/12/2026", "07-07-2026"). The editor offers the other reading; the
+ * author, who knows the event, decides.
+ */
+export function numberDateReadings(text: string): { dayFirst: string; monthFirst: string } | null {
+  const m = (text ?? '').match(NUMERIC_DATE)
+  if (!m) return null
+  const a = Number(m[1])
+  const b = Number(m[2])
+  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])
+  if (a === b || !validDay(y, b, a) || !validDay(y, a, b)) return null
+  return { dayFirst: ymd(y, b, a), monthFirst: ymd(y, a, b) }
+}
+
+/** 'YYYY-MM-DD' → "July 12, 2026". */
+export function formatLongDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(y, m - 1, d))
+  )
+}
+
+/**
  * Read a date phrase as the author wrote it (chrono-node, #219):
  *   "January 15 - 17, 2027"         → 15–17 Jan 2027, no times
  *   "Jan 30 – Feb 1, 2027"          → 30 Jan – 1 Feb 2027

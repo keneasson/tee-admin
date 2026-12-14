@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   ecclesiaSearchQueries,
+  formatLongDate,
+  numberDateReadings,
   parseDatePhrase,
   parsePersonPhrase,
   personSearchName,
@@ -131,5 +133,23 @@ describe('ecclesiaSearchQueries (#390)', () => {
     expect(ecclesiaSearchQueries('Cambridge CYC')).toEqual(['Cambridge CYC', 'Cambridge'])
     expect(ecclesiaSearchQueries("The Cambridge Ecclesia's CYC")).toEqual(["The Cambridge Ecclesia's CYC", 'Cambridge'])
     expect(ecclesiaSearchQueries('Toronto East hall')).toEqual(['Toronto East hall', 'Toronto East', 'Toronto', 'East'])
+  })
+})
+
+describe('numberDateReadings (#219)', () => {
+  it('gives both readings when a number date could mean two days', () => {
+    expect(numberDateReadings('12-07-2026')).toEqual({ dayFirst: '2026-07-12', monthFirst: '2026-12-07' })
+    expect(numberDateReadings('Sunday 3/4/27 at 11am')).toEqual({ dayFirst: '2027-04-03', monthFirst: '2027-03-04' })
+  })
+
+  it('gives nothing when the date can only mean one day', () => {
+    expect(numberDateReadings('25/12/2026')).toBeNull()
+    expect(numberDateReadings('07-07-2026')).toBeNull()
+    expect(numberDateReadings('January 15 - 17, 2027')).toBeNull()
+  })
+
+  it('writes dates out in words', () => {
+    expect(formatLongDate('2026-07-12')).toBe('July 12, 2026')
+    expect(formatLongDate('2026-12-07')).toBe('December 7, 2026')
   })
 })
