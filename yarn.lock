@@ -7485,6 +7485,7 @@ __metadata:
     "@types/react": "npm:^18.3.3"
     "@types/react-native": "npm:^0.73.0"
     burnt: "npm:^0.12.2"
+    chrono-node: "npm:^2.10.3"
     expo-constants: "npm:~16.0.2"
     expo-linking: "npm:~6.3.1"
     googleapis: "npm:^144.0.0"
@@ -16098,6 +16099,13 @@ __metadata:
     mkdirp: "npm:^1.0.4"
     rimraf: "npm:^3.0.2"
   checksum: 10/9c58094cb6f149f8b9aae6937c5e60fee3cdf7e43a6902d8d70d2bc18878a0479f1637a5b44f6fbec5c84aa52972fc3ccba61b9984a584f3d98700e247d4ad94
+  languageName: node
+  linkType: hard
+
+"chrono-node@npm:^2.10.3":
+  version: 2.10.3
+  resolution: "chrono-node@npm:2.10.3"
+  checksum: 10/25813d9e9ff6f4cca8bd6263f4c7d904038bb0dbbd152cb47e7df6b12d5a3cf9a26dbec4cdf021492f464ffdf6e25b931031820453604e41d54c2cba19ef957a
   languageName: node
   linkType: hard
 
