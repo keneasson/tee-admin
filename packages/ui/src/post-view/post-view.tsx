@@ -33,7 +33,7 @@ import type {
   TimeBlock,
 } from '@my/app/types/post'
 import { inlineSummary } from './inline-summary'
-import { readerInline } from './reader-inline'
+import { readerInline, programLines } from './reader-inline'
 import { getUserTimezone } from '@my/app/utils/timezone'
 import {
   blockIndex,
@@ -273,7 +273,37 @@ function LocationBlockView({ block, onSignIn }: { block: LocationBlock; onSignIn
   )
 }
 
+function ProgramView({ block }: { block: TimeBlock }) {
+  // Reader zone and "now" are the reader's, so they wait for the browser.
+  const [reader, setReader] = useState<{ zone: string; now: Date } | null>(null)
+  useEffect(() => setReader({ zone: getUserTimezone(), now: new Date() }), [])
+  const lines = programLines(block, reader?.zone, reader?.now)
+  return (
+    <YStack gap="$1">
+      <BlockHeader icon={Clock} label={block.label || 'Program'} />
+      {lines.map((l, i) => (
+        <XStack key={i} gap="$2" alignItems="baseline" flexWrap="wrap">
+          <Text fontSize="$4" color="$color12" fontWeight={l.status === 'now' ? '700' : '400'}>
+            {l.line}
+          </Text>
+          {l.note ? (
+            <Text fontSize="$2" color="$color10">
+              ({l.note})
+            </Text>
+          ) : null}
+          {l.status ? (
+            <Text fontSize="$2" fontWeight="700" color={l.status === 'now' ? '$green10' : '$color10'}>
+              {l.status === 'now' ? 'Now' : 'Next'}
+            </Text>
+          ) : null}
+        </XStack>
+      ))}
+    </YStack>
+  )
+}
+
 function TimeBlockView({ block }: { block: TimeBlock }) {
+  if (block.slots?.length) return <ProgramView block={block} />
   const { label, dateLine, timeLine } = formatTimeBlock(block)
   if (!dateLine && !timeLine && !label) return null
   return (

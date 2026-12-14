@@ -180,6 +180,19 @@ function LocationBlockView({ block }: { block: LocationBlock }) {
 }
 
 function TimeBlockView({ block }: { block: TimeBlock }) {
+  if (block.slots?.length) {
+    // A program: the lines as typed (an inbox has no reader zone or "now").
+    return (
+      <Section style={blockSection}>
+        <Text style={blockLabel}>{block.label || 'Program'}</Text>
+        {block.slots.map((s, i) => (
+          <Text key={i} style={{ ...subLine, margin: '2px 0' }}>
+            {s.line}
+          </Text>
+        ))}
+      </Section>
+    )
+  }
   const { label, dateLine, timeLine } = formatTimeBlock(block)
   if (!dateLine && !timeLine && !label) return null
   return (
