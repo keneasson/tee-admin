@@ -32,6 +32,7 @@ import { Clock, CheckSquare, Square, ChevronDown, ChevronRight } from '@tamagui/
 import type { ReminderOffset, TimeBlock } from '@my/app/types/post'
 import { DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@my/app/utils/timezone'
 import { combineWall, utcToWallParts, wallTimeToUtc } from '@my/app/features/post-editor/resolvers/time-resolve'
+import { formatLongDate, numberDateReadings } from '@my/app/features/post-editor/resolvers/phrase-parse'
 
 export interface TimePickerProps {
   block: TimeBlock
@@ -103,6 +104,30 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
     onChange({ ...block, endsAt: wallTimeToUtc(combineWall(date, time), tz) })
   }
 
+  // "12-07-2026" can mean 12 July or December 7 (#219). We read it day first,
+  // as Canada writes dates, and offer the other reading: the author knows.
+  const readings = block.text ? numberDateReadings(block.text) : null
+  const otherReading =
+    readings && startWall.date === readings.dayFirst
+      ? readings.monthFirst
+      : readings && startWall.date === readings.monthFirst
+        ? readings.dayFirst
+        : null
+  const switchToReading = (date: string) => {
+    const sameDay = !endWall.date || endWall.date === startWall.date
+    onChange({
+      ...block,
+      startsAt: wallTimeToUtc(`${date}T${allDay ? '00:00' : startWall.time || '00:00'}`, tz),
+      endsAt: sameDay
+        ? allDay
+          ? wallTimeToUtc(`${date}T23:59`, tz)
+          : endWall.time
+            ? wallTimeToUtc(`${date}T${endWall.time}`, tz)
+            : undefined
+        : block.endsAt,
+    })
+  }
+
   const toggleReminder = (value: ReminderOffset) => {
     const current = block.remind ?? ['eve-of']
     const next = current.includes(value)
@@ -128,6 +153,33 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
               ? 'These words stay exactly as you wrote them. This is the date they mean:'
               : 'These words stay as you wrote them. Set the date they mean:'}
           </Text>
+          {otherReading ? (
+            <XStack
+              alignItems="center"
+              gap="$2"
+              flexWrap="wrap"
+              paddingVertical="$2"
+              paddingHorizontal="$3"
+              borderRadius="$3"
+              backgroundColor="$color2"
+              borderWidth={1}
+              borderColor="$borderColor"
+            >
+              <Text fontSize="$2" color="$color11" flexShrink={1}>
+                We read this as {formatLongDate(startWall.date)}. It could also mean {formatLongDate(otherReading)}.
+              </Text>
+              <Button
+                size="$2"
+                chromeless
+                borderWidth={1}
+                borderColor="$borderColor"
+                hoverStyle={{ backgroundColor: '$color4', borderColor: '$borderColorHover' }}
+                onPress={() => switchToReading(otherReading)}
+              >
+                Use {formatLongDate(otherReading)}
+              </Button>
+            </XStack>
+          ) : null}
         </YStack>
       ) : (
         <XStack alignItems="center" gap="$2">
