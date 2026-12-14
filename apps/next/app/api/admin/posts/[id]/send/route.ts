@@ -151,7 +151,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim() : undefined
 
-    const [html, text, baseSubject] = await getPostAnnouncementContent(id, tenant, note)
+    // Two versions (#398): members read names, addresses and online links; the
+    // rest of the list reads what the public website shows. A members-only post
+    // has no public version, and non-members receive nothing.
+    const [html, text, baseSubject] = await getPostAnnouncementContent(id, tenant, note, 'member')
+    const publicContent = await getPostAnnouncementContent(id, tenant, note, 'public')
     // The warning the author asked for: a send of a not-yet-live post is
     // unmistakable in the inbox, so a test can never be mistaken for the real
     // announcement.
@@ -168,6 +172,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       description: `Post announcement: ${subject} → ${isTest ? 'test list' : audienceListId}`,
       sentBy: session.user?.email ?? undefined,
       tenant,
+      publicVersion: publicContent ? { html: publicContent[0], text: publicContent[1] } : null,
     })
 
     if (result instanceof Error) {

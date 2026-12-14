@@ -23,7 +23,7 @@ import {
   personMetaLine,
   personRoleLabel,
 } from '@my/ui/src/post-view/post-view-format'
-import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
+import { emailInline } from '@my/ui/src/post-view/reader-inline'
 import {
   blockIndex,
   findMarkers,
@@ -85,7 +85,7 @@ const blockSection: React.CSSProperties = { margin: '0 0 16px 0' }
  * rather than shipping a literal `{{time:t1}}` to the list.
  */
 function TextBlockView({ block, blocks }: { block: TextBlock; blocks?: Block[] }) {
-  const body = flattenMarkers(block.body ?? '', inlineSummary, blockIndex(blocks ?? []))
+  const body = flattenMarkers(block.body ?? '', emailInline, blockIndex(blocks ?? []))
   if (!body.trim()) return null
   return (
     <Section style={blockSection}>
@@ -172,6 +172,8 @@ function LocationBlockView({ block }: { block: LocationBlock }) {
           {online.dialInNumber ? <Text style={subLine}>Dial-in: {online.dialInNumber}</Text> : null}
           {online.additionalInfo ? <Text style={subLine}>{online.additionalInfo}</Text> : null}
         </Section>
+      ) : block.onlineWithheld ? (
+        <Text style={subLine}>Also online, for members. Sign in on the website to join.</Text>
       ) : null}
     </Section>
   )

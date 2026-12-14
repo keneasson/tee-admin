@@ -7,7 +7,7 @@ import { redactPost } from '@my/app/utils/redact-post'
 import { resolvePostReferences } from '@my/app/services/smart-refs-service'
 import { emailIdentityFromProfile } from '@my/app/types/brand-profile'
 import type { TenantConfig } from '@my/app/config/tenants'
-import type { Viewer } from '@my/app/utils/viewer-pii'
+import { ANONYMOUS_VIEWER, type Viewer } from '@my/app/utils/viewer-pii'
 import { resolveBrandProfile } from './resolve-brand-profile'
 
 /**
@@ -21,10 +21,14 @@ import { resolveBrandProfile } from './resolve-brand-profile'
  * post's blocks rendered by the server-safe `PostEmailView` (wrapped in
  * `PostAnnouncement`).
  *
- * PII: the announcement goes to an opted-in member audience, so it renders at
- * member tier via the `'newsletter-email'` channel — the same narrow, audited
- * full-PII door the curated newsletter uses (redactor §8.2). We pass a matching
- * member-tier viewer so reach and PII agree.
+ * PII — one email, two versions (#398). `audience: 'member'` renders at member
+ * tier via the `'newsletter-email'` channel (the narrow, audited full-PII door
+ * the curated newsletter uses). `audience: 'public'` renders exactly what an
+ * anonymous web reader sees: first names, towns, no online links. The sender
+ * gives each recipient the version their PersonRecord role earns.
+
+ * Returns null for `'public'` when the post is not visible to the public (a
+ * members-only post): non-members then receive nothing.
  *
  * Brand: identity is resolved from the post's OWNING tenant (per-org footer/
  * header), passed as a PROP (not the client `EmailIdentityProvider`) so this runs
@@ -38,7 +42,25 @@ export async function getPostAnnouncementContent(
   postId: string,
   tenant: TenantConfig,
   note?: string
-): Promise<[string, string, string]> {
+): Promise<[string, string, string]>
+export async function getPostAnnouncementContent(
+  postId: string,
+  tenant: TenantConfig,
+  note: string | undefined,
+  audience: 'member'
+): Promise<[string, string, string]>
+export async function getPostAnnouncementContent(
+  postId: string,
+  tenant: TenantConfig,
+  note: string | undefined,
+  audience: 'public'
+): Promise<[string, string, string] | null>
+export async function getPostAnnouncementContent(
+  postId: string,
+  tenant: TenantConfig,
+  note?: string,
+  audience: 'member' | 'public' = 'member'
+): Promise<[string, string, string] | null> {
   const post = await postRepository.getPost(postId)
   if (!post) {
     throw new Error(`Post not found: ${postId}`)
@@ -46,14 +68,15 @@ export async function getPostAnnouncementContent(
 
   // Member-tier viewer for the announcement audience. The channel already forces
   // member reach + full-PII reveal; this viewer keeps the two axes consistent.
-  const viewer: Viewer = {
-    assurance: 'authenticated',
-    role: 'member',
-    tenant: post.tenant,
-    email: null,
-  }
+  const viewer: Viewer =
+    audience === 'public'
+      ? ANONYMOUS_VIEWER
+      : { assurance: 'authenticated', role: 'member', tenant: post.tenant, email: null }
 
-  const redacted = redactPost(await resolvePostReferences(post, viewer), viewer, { channel: 'newsletter-email' })
+  const redacted = redactPost(await resolvePostReferences(post, viewer), viewer, {
+    channel: audience === 'public' ? 'public-web' : 'newsletter-email',
+  })
+  if (!redacted && audience === 'public') return null
   if (!redacted) {
     // Member tier can always reach the post; a null here means the post's own
     // visibility excludes even members (e.g. 'admins') — surface, don't send.

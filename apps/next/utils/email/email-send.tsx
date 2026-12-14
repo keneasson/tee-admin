@@ -6,6 +6,7 @@ import { emailsEnabled, getSesClient } from './sesClient'
 import { shouldSkipRecipient } from './send-guard'
 import { inputTemplate } from './contact-lists'
 import { interEcclesiaRecipientsFromOffices } from './inter-ecclesia-recipients'
+import { memberRecipients } from './recipient-tier'
 import { resolveSendAudience, safetyNetState } from '../mailing-lists/registry-send'
 import { resolveSendList } from '../mailing-lists/send-target'
 import { chunkArray } from '../chunkArray'
@@ -155,6 +156,13 @@ export type emailSendProps = {
    * headers — e.g. `getTenantFromHeaders(req.headers) ?? resolveTenantFromEnv()`.
    */
   tenant?: TenantConfig
+  /**
+   * Members and the public get different versions (#398). When set,
+   * `emailHtml`/`emailText` go ONLY to recipients whose PersonRecord role is
+   * member or higher; everyone else gets `publicVersion`, or nothing when it is
+   * `null` (a members-only post). Omitted → everyone gets `emailHtml`.
+   */
+  publicVersion?: { html: string; text: string } | null
 }
 
 type Sends = { sends: string[]; skips: string[] }
@@ -190,6 +198,7 @@ export const emailSend = async function ({
   description,
   sentBy,
   tenant,
+  publicVersion,
 }: emailSendProps): Promise<SendResult | Error> {
   if (Object.keys(senders).findIndex((r) => r === reason) === -1) {
     throw new Error(`${reason} is not a valid email type`)
@@ -220,7 +229,16 @@ export const emailSend = async function ({
     // Null (off, not assigned, or any error) → the registry audience, unchanged.
     const fromOffices =
       !test && list.key === 'interEcclesia' ? await interEcclesiaRecipientsFromOffices(sesClient) : null
-    const senderEmails = fromOffices ?? audience.emails
+    let senderEmails = fromOffices ?? audience.emails
+
+    // Members get the member version; the rest the public one, or nothing.
+    let members: Set<string> | undefined
+    if (publicVersion !== undefined) {
+      members = await memberRecipients(senderEmails)
+      if (publicVersion === null) {
+        senderEmails = senderEmails.filter((e) => members!.has(e.toLowerCase()))
+      }
+    }
     console.log('[emailSend] audience', {
       listId: list.listId,
       test,
@@ -236,6 +254,8 @@ export const emailSend = async function ({
     // identical to before.
     let baseHtml = emailHtml
     let baseText = emailText
+    let publicHtml = publicVersion?.html
+    let publicText = publicVersion?.text
 
     // Per-recipient recognition tokens (#252): stamped onto every first-party
     // link so a reader who clicks through is `recognized` and sees on the web
@@ -255,6 +275,11 @@ export const emailSend = async function ({
       const withFooter = withLoginFooter(emailHtml, emailText)
       baseHtml = withFooter.html
       baseText = withFooter.text
+      if (publicVersion) {
+        const publicWithFooter = withLoginFooter(publicVersion.html, publicVersion.text)
+        publicHtml = publicWithFooter.html
+        publicText = publicWithFooter.text
+      }
       // Same TOKEN# records as the recognition tokens — no second write pass.
       loginUrls = new Map<string, string>()
       for (const [email, token] of recognitionTokens) {
@@ -311,6 +336,9 @@ export const emailSend = async function ({
         campaignId,
         loginUrls,
         recognitionTokens,
+        publicVersion: publicHtml !== undefined && publicText !== undefined && members
+          ? { html: publicHtml, text: publicText, members }
+          : undefined,
       })
       allSent = {
         sends: [...allSent.sends, ...sends.sends],
@@ -369,6 +397,8 @@ type SingleSendProps = {
   loginUrls?: Map<string, string>
   /** Per-recipient recognition tokens for first-party links (lowercased email → token). */
   recognitionTokens?: Map<string, string>
+  /** Sent to every recipient NOT in `members` (lowercased) instead of emailHtml/Text. */
+  publicVersion?: { html: string; text: string; members: Set<string> }
 }
 
 /**
@@ -409,6 +439,7 @@ async function chunkSend({
   campaignId,
   loginUrls,
   recognitionTokens,
+  publicVersion,
 }: SingleSendProps): Promise<string[]> {
   const sent = []
   try {
@@ -423,8 +454,9 @@ async function chunkSend({
       // templates without the placeholder are byte-for-byte unchanged. Applies to
       // EVERY reason (not just inter-ecclesia) — this is what lets the shared
       // footer's "manage preferences" link work on the newsletter, alerts, etc.
-      let personalizedHtml = emailHtml
-      let personalizedText = emailText
+      const readsPublic = publicVersion ? !publicVersion.members.has(recipientEmail.toLowerCase()) : false
+      let personalizedHtml = readsPublic ? publicVersion!.html : emailHtml
+      let personalizedText = readsPublic ? publicVersion!.text : emailText
 
       // {{ecclesiaUpdateUrl}} → /ecclesia-contact (inter-ecclesia contact update).
       // Runs for EVERY reason now (was inter-ecclesia only) so the shared footer

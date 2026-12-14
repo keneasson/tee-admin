@@ -67,3 +67,17 @@ export function readerInline(block: Block, readerZone?: string): string {
       return words
   }
 }
+
+/**
+ * A tag inside a sentence, as an EMAIL reads it (#398): the words, plus the
+ * online note. No links on names or places (an email has no reader session),
+ * and no reader time zone (unknown in an inbox). A bare join URL is
+ * auto-linked by the email's text renderer.
+ */
+export function emailInline(block: Block): string {
+  const words = inlineSummary(block)
+  if (block.kind !== 'location') return words
+  if (block.onlineMeeting?.link) return `${words} (join online: ${block.onlineMeeting.link})`
+  if (block.onlineWithheld) return `${words} (also online, for members)`
+  return words
+}
