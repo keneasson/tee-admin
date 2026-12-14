@@ -4,6 +4,7 @@ import {
   formatLongDate,
   numberDateReadings,
   rewriteNumberDate,
+  tidyPersonWords,
   parseDatePhrase,
   parsePersonPhrase,
   personSearchName,
@@ -92,9 +93,9 @@ describe('parseDatePhrase (#390)', () => {
 
 describe('parsePersonPhrase (#390)', () => {
   it('reads a title, the name and the bracketed ecclesia', () => {
-    const p = parsePersonPhrase('Bro. Shawn Moynihan (Cambridge Ecclesia)')
-    expect(p).toEqual({ title: 'Brother', firstName: 'Shawn', lastName: 'Moynihan', ecclesia: 'Cambridge' })
-    expect(personSearchName(p)).toBe('Shawn Moynihan')
+    const p = parsePersonPhrase('Bro. John Smith (Cambridge Ecclesia)')
+    expect(p).toEqual({ title: 'Brother', firstName: 'John', lastName: 'Smith', ecclesia: 'Cambridge' })
+    expect(personSearchName(p)).toBe('John Smith')
   })
 
   it('strips a repeated title', () => {
@@ -156,5 +157,22 @@ describe('numberDateReadings (#219)', () => {
   it('writes dates out in words', () => {
     expect(formatLongDate('2026-07-12')).toBe('July 12, 2026')
     expect(formatLongDate('2026-12-07')).toBe('December 7, 2026')
+  })
+})
+
+describe('tidyPersonWords', () => {
+  it('drops a repeated title and keeps the rest of the words', () => {
+    expect(tidyPersonWords('Brother Bro. John Smith (Cambridge Ecclesia)', { firstName: 'John', lastName: 'Smith' })).toBe(
+      'Brother John Smith (Cambridge Ecclesia)'
+    )
+  })
+
+  it('writes the name as the directory spells it', () => {
+    expect(tidyPersonWords('Bro. Jhon Smith', { firstName: 'John', lastName: 'Smith' })).toBe('Bro. John Smith')
+  })
+
+  it('leaves words that are already tidy alone', () => {
+    const words = 'Sis. Jane Doe of Toronto East'
+    expect(tidyPersonWords(words, { firstName: 'Jane', lastName: 'Doe' })).toBe(words)
   })
 })

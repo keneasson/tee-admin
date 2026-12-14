@@ -193,9 +193,9 @@ export function ecclesiaHintFrom(raw: string): string | undefined {
 }
 
 /**
- * Read "Bro. Shawn Moynihan (Cambridge Ecclesia)":
- *   → { title: 'Brother', firstName: 'Shawn', lastName: 'Moynihan', ecclesia: 'Cambridge' }
- * Also "Sister Jane Doe of Cambridge", "Shawn Moynihan, Cambridge Ecclesia".
+ * Read "Bro. John Smith (Cambridge Ecclesia)":
+ *   → { title: 'Brother', firstName: 'John', lastName: 'Smith', ecclesia: 'Cambridge' }
+ * Also "Sister Jane Doe of Cambridge", "John Smith, Cambridge Ecclesia".
  */
 export function parsePersonPhrase(input: string): ParsedPersonPhrase {
   let s = (input ?? '').replace(/\s+/g, ' ').trim()
@@ -237,7 +237,30 @@ export function parsePersonPhrase(input: string): ParsedPersonPhrase {
   return out
 }
 
-/** The name to search the Person Directory with: "Shawn Moynihan". */
+/**
+ * The author's words with the name written as the directory has it, once a
+ * person is connected — offered, never applied unasked:
+ *   "Brother Bro. John Smith (Cambridge Ecclesia)" → "Brother John Smith (Cambridge Ecclesia)"
+ *   "Bro. Jhon Smith"  (record: John Smith)       → "Bro. John Smith"
+ * Keeps the first title as the author wrote it and everything after the name.
+ * Returns the words unchanged when there is nothing to tidy.
+ */
+export function tidyPersonWords(text: string, person: { firstName: string; lastName?: string }): string {
+  const words = (text ?? '').replace(/\s+/g, ' ').trim()
+  const parsed = parsePersonPhrase(words)
+  const nameEnd = parsed.lastName || parsed.firstName
+  if (!nameEnd || !person.firstName) return text
+  const at = words.toLowerCase().indexOf(nameEnd.toLowerCase())
+  if (at < 0) return text
+  const rest = words.slice(at + nameEnd.length)
+  const first = words.split(' ')[0] ?? ''
+  const title = first.toLowerCase().replace(/[.,]/g, '') in TITLE_WORDS ? `${first} ` : ''
+  const name = [person.firstName, person.lastName].filter(Boolean).join(' ')
+  const tidy = `${title}${name}${rest}`
+  return tidy === words ? text : tidy
+}
+
+/** The name to search the Person Directory with: "John Smith". */
 export function personSearchName(p: ParsedPersonPhrase): string {
   return [p.firstName, p.lastName].filter(Boolean).join(' ')
 }

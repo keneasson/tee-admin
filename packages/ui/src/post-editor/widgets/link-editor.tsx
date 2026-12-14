@@ -24,7 +24,7 @@ export function LinkEditor({ block, onChange }: LinkEditorProps) {
     <YStack gap="$3">
       <YStack gap="$1">
         <Text fontSize="$2" fontWeight="600" color="$color11">
-          URL
+          {block.text?.trim() ? `Where should “${block.text.trim()}” go?` : 'URL'}
         </Text>
         <Input
           value={block.url ?? ''}
@@ -39,16 +39,19 @@ export function LinkEditor({ block, onChange }: LinkEditorProps) {
           spellCheck={false}
         />
       </YStack>
-      <YStack gap="$1">
-        <Text fontSize="$2" fontWeight="600" color="$color11">
-          Link text (optional)
-        </Text>
-        <Input
-          value={block.label ?? ''}
-          onChangeText={(t) => onChange({ ...block, label: t || undefined })}
-          placeholder="Shown instead of the URL — e.g. “Register here”"
-        />
-      </YStack>
+      {/* Tagged words are already the link text (#390). */}
+      {block.text?.trim() ? null : (
+        <YStack gap="$1">
+          <Text fontSize="$2" fontWeight="600" color="$color11">
+            Link text (optional)
+          </Text>
+          <Input
+            value={block.label ?? ''}
+            onChangeText={(t) => onChange({ ...block, label: t || undefined })}
+            placeholder="Shown instead of the URL — e.g. “Register here”"
+          />
+        </YStack>
+      )}
     </YStack>
   )
 }

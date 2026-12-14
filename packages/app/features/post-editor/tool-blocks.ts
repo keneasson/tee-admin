@@ -101,8 +101,8 @@ export function makeToolBlock(kind: ToolKind): Block {
  * pre-fills the link so the editor opens ready, never as an empty form:
  *  - location → `text`; the resolver searches the directory with it. Nothing
  *               is picked and no venue is assumed — the author chooses.
- *  - person   → `text` + the name read from it ("Bro. Shawn Moynihan
- *               (Cambridge Ecclesia)" → Shawn Moynihan, Cambridge); the resolver
+ *  - person   → `text` + the name read from it ("Bro. John Smith
+ *               (Cambridge Ecclesia)" → John Smith, Cambridge); the resolver
  *               searches the Person Directory to connect the real person.
  *  - time     → `text` + the dates read from it ("January 15 - 17, 2027" → an
  *               all-day 15–17 Jan 2027). Unreadable → the words only.

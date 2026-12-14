@@ -101,7 +101,7 @@ export interface BlockBase {
   visibility?: Visibility
   /**
    * THE AUTHOR'S OWN WORDS for a phrase tagged in their prose (#390): exactly
-   * what they selected — "Bro. Shawn Moynihan (Cambridge Ecclesia)", "January
+   * what they selected — "Bro. John Smith (Cambridge Ecclesia)", "January
    * 15 - 17, 2027", "Cambridge CYC". Tagging LINKS these words to a record or a
    * value; it never rewrites them, so an inline phrase always renders this text
    * verbatim and the structured fields are the link behind it. Absent on a block

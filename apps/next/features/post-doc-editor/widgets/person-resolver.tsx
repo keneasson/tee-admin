@@ -36,6 +36,7 @@ import {
   parsePersonPhrase,
   personSearchName,
   rankByEcclesia,
+  tidyPersonWords,
 } from '@my/app/features/post-editor/resolvers/phrase-parse'
 import { PhraseHeader, MatchList } from './phrase-link-parts'
 
@@ -330,7 +331,7 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
 // ---- A tagged name: connect the author's words to a person (#390) ------------
 
 /**
- * Link "Bro. Shawn Moynihan (Cambridge Ecclesia)" to that brother's record in
+ * Link "Bro. John Smith (Cambridge Ecclesia)" to that brother's record in
  * the Person Directory, without touching the words. Opens already searching
  * with the name the words give (titles and the bracketed ecclesia set aside;
  * the ecclesia puts its members first). The author picks; nothing is picked for
@@ -347,6 +348,9 @@ function PhrasePersonLinker({
   const parsed = parsePersonPhrase(text)
   const linkedPerson = block.people.find((p) => p.personId)
   const [changing, setChanging] = useState(!linkedPerson)
+  // Once connected, offer the name as the directory spells it (a repeated
+  // title or a typo in pasted text). Only on request.
+  const tidied = linkedPerson ? tidyPersonWords(text, linkedPerson) : text
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<PersonSuggestion[]>([])
   const [searching, setSearching] = useState(false)
@@ -408,14 +412,36 @@ function PhrasePersonLinker({
       <PhraseHeader text={text} />
       {linkedPerson && !changing ? (
         <YStack gap="$2">
-          <XStack alignItems="center" gap="$2" flexWrap="wrap">
-            <Users size={14} color="$blue10" />
-            <Text fontSize="$3" color="$color12">
+          <XStack alignItems="flex-start" gap="$2">
+            <Users size={14} color="$blue10" style={{ marginTop: 3, flexShrink: 0 }} />
+            <Text fontSize="$3" color="$color12" flexShrink={1}>
               Connected to{' '}
               <Text fontWeight="700">{[linkedPerson.firstName, linkedPerson.lastName].filter(Boolean).join(' ')}</Text>
               {linkedPerson.ecclesia ? <Text color="$color10">{` · ${linkedPerson.ecclesia}`}</Text> : null}
             </Text>
           </XStack>
+          {linkedPerson.lastName ? (
+            <Text fontSize="$2" color="$color10">
+              The public sees “{linkedPerson.firstName}”; signed-in members see the full name.
+            </Text>
+          ) : null}
+          {tidied !== text ? (
+            <Button
+              size="$2"
+              chromeless
+              justifyContent="flex-start"
+              borderWidth={1}
+              borderColor="$borderColor"
+              hoverStyle={{ backgroundColor: '$color4', borderColor: '$borderColorHover' }}
+              height="auto"
+              paddingVertical="$2"
+              onPress={() => onChange({ ...block, text: tidied })}
+            >
+              <Text fontSize="$3" color="$color12" flexShrink={1}>
+                {`Write it as “${tidied}”`}
+              </Text>
+            </Button>
+          ) : null}
           <XStack gap="$2">
             <Button size="$2" icon={Search} onPress={() => setChanging(true)}>
               Change
@@ -428,7 +454,7 @@ function PhrasePersonLinker({
       ) : (
         <YStack gap="$2">
           <Text fontSize="$2" color="$color11">
-            Who in our directory is this?
+            Who is this?
           </Text>
           <MatchList
             searching={searching}
@@ -438,7 +464,7 @@ function PhrasePersonLinker({
               subtitle: r.ecclesia,
               onPick: () => link(r),
             }))}
-            empty="Nobody in our directory matches this name. Search below, or leave the words as plain text."
+            empty="Not in our directory. Try another spelling below, or just close this: the name reads fine as it is."
           />
           <XStack alignItems="center" gap="$2">
             <Search size={16} color="$color10" />

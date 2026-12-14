@@ -88,8 +88,8 @@ function redactPerson(
       if (p.contact) noteWithheld(withheld, 'contact')
     }
   }
-  // The author's own words (#390) usually carry the surname ("Bro. Shawn
-  // Moynihan"). Below the reveal tier the surname is withheld, so the words are
+  // The author's own words (#390) usually carry the surname ("Bro. John
+  // Smith"). Below the reveal tier the surname is withheld, so the words are
   // too: the phrase then reads from the first-name floor, never a View-Source leak.
   const { text, ...rest } = block
   const keepText = canRevealPii(viewer, channel) || !block.people.some((p) => p.lastName)
