@@ -20,6 +20,8 @@ export interface PanelProps<B extends Block = Block> {
   words: string
   /** Replace the author's words (used by "Link and replace"). */
   onReplaceWords: (text: string) => void
+  /** True when the host already draws the editable words field above the body. */
+  wordsShownByHost: boolean
   /** Close the panel. */
   onClose: () => void
 }

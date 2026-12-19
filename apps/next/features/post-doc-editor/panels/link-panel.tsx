@@ -10,7 +10,7 @@ import type { LinkBlock } from '@my/app/types/post'
 import { normalizeUrl, trimUrlForDisplay } from '@my/app/features/post-editor/resolvers/link-resolve'
 import type { PanelProps } from './types'
 
-export function LinkPanel({ block, onChange, words }: PanelProps<LinkBlock>) {
+export function LinkPanel({ block, onChange, words, wordsShownByHost }: PanelProps<LinkBlock>) {
   const [typed, setTyped] = useState(block.url ?? '')
   const text = block.text ?? block.label ?? words
   const stored = normalizeUrl(typed)
@@ -21,12 +21,14 @@ export function LinkPanel({ block, onChange, words }: PanelProps<LinkBlock>) {
 
   return (
     <YStack gap="$3">
-      <YStack gap="$1">
-        <Text fontSize="$2" fontWeight="600" color="$color11">
-          Link text
-        </Text>
-        <Input value={text} onChangeText={setText} aria-label="Link text" />
-      </YStack>
+      {wordsShownByHost ? null : (
+        <YStack gap="$1">
+          <Text fontSize="$2" fontWeight="600" color="$color11">
+            Link text
+          </Text>
+          <Input value={text} onChangeText={setText} aria-label="Link text" />
+        </YStack>
+      )}
       <YStack gap="$1">
         <Text fontSize="$2" fontWeight="600" color="$color11">
           URL

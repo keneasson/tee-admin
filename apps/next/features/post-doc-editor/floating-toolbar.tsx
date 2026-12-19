@@ -429,6 +429,7 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
     onChange: writeBack,
     words: draft.text ?? inlineSummary(draft),
     onReplaceWords: (t) => writeBack({ ...draft, text: t.trim() ? t : undefined }),
+    wordsShownByHost: inline && draft.kind !== 'flyer',
     onClose: endEdit,
   }
 
