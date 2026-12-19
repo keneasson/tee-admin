@@ -123,7 +123,7 @@ export function canRevealPii(viewer: Viewer, channel: Channel = 'public-web'): b
  * `hasPii ? <Text/> : null` (#252). Empty/absent ⇒ nothing was withheld.
  * `members-content` = a whole block/section above the viewer's reach.
  */
-export type WithheldKind = Exclude<PiiClass, 'none'> | 'members-content'
+export type WithheldKind = Exclude<PiiClass, 'none'> | 'members-content' | 'online'
 export type Withheld = WithheldKind[]
 
 /** Add `kind` to a withheld list (dedup, stable order). */

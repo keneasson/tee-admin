@@ -27,7 +27,7 @@ describe('a tagged phrase keeps the author\'s words', () => {
     expect(inlineSummary(linked)).toBe('Cambridge CYC')
   })
 
-  it('date: "January 15 - 17, 2027" stays as written and becomes an all-day 15–17 Jan', () => {
+  it('date: "January 15 - 17, 2027" stays as written and names the days 15–17 Jan, no times assumed', () => {
     const b = makeSeededToolBlock('time', 'January 15 - 17, 2027', TODAY) as TimeBlock
     expect(b.text).toBe('January 15 - 17, 2027')
     expect(b.allDay).toBe(true)
@@ -40,7 +40,7 @@ describe('a tagged phrase keeps the author\'s words', () => {
     expect(formatTimeBlock(b).dateLine).toContain('January 17, 2027')
   })
 
-  it('date with a time: a timed event, not all-day', () => {
+  it('date with a time: a timed event', () => {
     const b = timeBlockFromPhrase('Saturday, January 16, 2027 at 7:30pm', TZ, TODAY)
     expect(b.allDay).toBeUndefined()
     expect(utcToWallTime(b.startsAt, TZ)).toBe('2027-01-16T19:30')

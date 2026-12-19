@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+
 import {
   YStack,
   XStack,
@@ -31,6 +33,8 @@ import type {
   TimeBlock,
 } from '@my/app/types/post'
 import { inlineSummary } from './inline-summary'
+import { readerInline, programLines } from './reader-inline'
+import { getUserTimezone } from '@my/app/utils/timezone'
 import {
   blockIndex,
   findMarkers,
@@ -106,9 +110,14 @@ function BlockHeader({
  * collapses to nothing rather than leaking `{{…}}`.
  */
 function TextBlockView({ block, blocks }: { block: TextBlock; blocks?: Block[] }) {
+  // Tags read as links / notes for this reader (#398). The reader's time zone
+  // is only known in the browser, so it joins after the first paint (no
+  // hydration mismatch with the server render).
+  const [readerZone, setReaderZone] = useState<string | undefined>(undefined)
+  useEffect(() => setReaderZone(getUserTimezone()), [])
   const body = flattenMarkers(
     block.body ?? '',
-    inlineSummary,
+    (b) => readerInline(b, readerZone),
     blockIndex(blocks ?? [])
   )
   if (!body.trim()) return null
@@ -165,7 +174,7 @@ function PersonBlockView({ block, onSignIn }: { block: PersonBlock; onSignIn?: (
   )
 }
 
-function LocationBlockView({ block }: { block: LocationBlock }) {
+function LocationBlockView({ block, onSignIn }: { block: LocationBlock; onSignIn?: () => void }) {
   const lines = locationAddressLines(block)
   const mapsHref = locationMapsHref(block)
   const online = block.onlineMeeting
@@ -251,12 +260,50 @@ function LocationBlockView({ block }: { block: LocationBlock }) {
             </Text>
           ) : null}
         </YStack>
+      ) : block.onlineWithheld ? (
+        <XStack alignItems="center" gap="$2" marginTop="$2" flexWrap="wrap">
+          <Video size={16} color="$color10" />
+          <Text fontSize="$3" color="$color11">
+            Also online, for members.
+          </Text>
+          <WithheldInline what="the link to join" onSignIn={onSignIn} />
+        </XStack>
       ) : null}
     </YStack>
   )
 }
 
+function ProgramView({ block }: { block: TimeBlock }) {
+  // Reader zone and "now" are the reader's, so they wait for the browser.
+  const [reader, setReader] = useState<{ zone: string; now: Date } | null>(null)
+  useEffect(() => setReader({ zone: getUserTimezone(), now: new Date() }), [])
+  const lines = programLines(block, reader?.zone, reader?.now)
+  return (
+    <YStack gap="$1">
+      <BlockHeader icon={Clock} label={block.label || 'Program'} />
+      {lines.map((l, i) => (
+        <XStack key={i} gap="$2" alignItems="baseline" flexWrap="wrap">
+          <Text fontSize="$4" color="$color12" fontWeight={l.status === 'now' ? '700' : '400'}>
+            {l.line}
+          </Text>
+          {l.note ? (
+            <Text fontSize="$2" color="$color10">
+              ({l.note})
+            </Text>
+          ) : null}
+          {l.status ? (
+            <Text fontSize="$2" fontWeight="700" color={l.status === 'now' ? '$green10' : '$color10'}>
+              {l.status === 'now' ? 'Now' : 'Next'}
+            </Text>
+          ) : null}
+        </XStack>
+      ))}
+    </YStack>
+  )
+}
+
 function TimeBlockView({ block }: { block: TimeBlock }) {
+  if (block.slots?.length) return <ProgramView block={block} />
   const { label, dateLine, timeLine } = formatTimeBlock(block)
   if (!dateLine && !timeLine && !label) return null
   return (
@@ -433,7 +480,7 @@ export function BlockView({
     case 'person':
       return <PersonBlockView block={block} onSignIn={onSignIn} />
     case 'location':
-      return <LocationBlockView block={block} />
+      return <LocationBlockView block={block} onSignIn={onSignIn} />
     case 'time':
       return <TimeBlockView block={block} />
     case 'flyer':

@@ -29,6 +29,7 @@ const KIND_LABEL: Record<WithheldKind, string> = {
   'location-precise': 'street address and directions',
   bio: 'personal details and photos',
   'members-content': 'members-only sections',
+  online: 'online meeting links',
 }
 
 /** "contact email and phone, full names and street address" — human list. */

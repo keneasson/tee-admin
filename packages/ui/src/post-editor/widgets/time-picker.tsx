@@ -26,13 +26,13 @@
  */
 
 import { useState } from 'react'
-import { YStack, XStack, Text, Input, Separator } from 'tamagui'
+import { YStack, XStack, Text, Input, Separator, TextArea } from 'tamagui'
 import { Button } from '../../Button'
 import { Check, Clock, CheckSquare, Square, ChevronDown, ChevronRight } from '@tamagui/lucide-icons'
 import type { ReminderOffset, TimeBlock } from '@my/app/types/post'
 import { DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@my/app/utils/timezone'
 import { combineWall, utcToWallParts, wallTimeToUtc } from '@my/app/features/post-editor/resolvers/time-resolve'
-import { formatLongDate, numberDateReadings, rewriteNumberDate } from '@my/app/features/post-editor/resolvers/phrase-parse'
+import { formatLongDate, numberDateReadings, parseProgram, rewriteNumberDate } from '@my/app/features/post-editor/resolvers/phrase-parse'
 import { timeBlockFromPhrase } from '@my/app/features/post-editor/tool-blocks'
 import { formatTimeBlock } from '../../post-view/post-view-format'
 
@@ -58,7 +58,77 @@ const REMINDERS: Array<{ value: ReminderOffset; label: string }> = [
   { value: 'week-before', label: 'A week earlier too' },
 ]
 
-export function TimePicker({ block, onChange }: TimePickerProps) {
+export function TimePicker(props: TimePickerProps) {
+  return props.block.slots?.length ? <ProgramPicker {...props} /> : <SingleTimePicker {...props} />
+}
+
+/** "14:00" → "2:00pm" */
+function clock(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')}${h >= 12 ? 'pm' : 'am'}`
+}
+
+/**
+ * A program (#398): the lines as the author typed them, and the slots read
+ * from them, to check at a glance. Editing the lines re-reads the slots.
+ */
+function ProgramPicker({ block, onChange }: TimePickerProps) {
+  const slots = block.slots ?? []
+  const days = [...new Set(slots.map((s) => s.day).filter(Boolean))] as string[]
+  const firstDay = days[0]
+  const reread = (text: string, day = firstDay) => {
+    const next = parseProgram(text, day)
+    onChange({ ...block, text, slots: next ?? slots })
+  }
+  return (
+    <YStack gap="$3">
+      <YStack gap="$1">
+        <Text fontSize="$1" fontWeight="600" color="$color10" textTransform="uppercase" letterSpacing={0.5}>
+          Program
+        </Text>
+        <TextArea
+          value={block.text ?? slots.map((s) => s.line).join('\n')}
+          onChangeText={(t) => reread(t)}
+          minHeight={Math.max(120, 30 * ((block.text ?? '').split('\n').length + 1))}
+          aria-label="Program lines"
+        />
+      </YStack>
+      <YStack gap="$1">
+        {slots.map((s, i) => (
+          <XStack key={i} gap="$2" alignItems="baseline">
+            <Text fontSize="$3" fontWeight="600" color="$color12" width={64}>
+              {clock(s.time)}
+            </Text>
+            <Text fontSize="$3" color="$color12" flex={1}>
+              {s.what}
+              {s.who ? <Text color="$color10">{` · ${s.who}`}</Text> : null}
+            </Text>
+          </XStack>
+        ))}
+      </YStack>
+      {days.length <= 1 ? (
+        <YStack gap="$1">
+          <Text fontSize="$2" color="$color11">
+            {firstDay ? `On ${formatLongDate(firstDay)}.` : 'Which day?'}
+          </Text>
+          <Input
+            value={firstDay ?? ''}
+            placeholder="YYYY-MM-DD"
+            onChangeText={(d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) || d === '' ? reread(block.text ?? '', d || undefined) : null)}
+            aria-label="Program date"
+            {...({ type: 'date' } as object)}
+          />
+        </YStack>
+      ) : (
+        <Text fontSize="$2" color="$color11">
+          {days.map(formatLongDate).join(' and ')}.
+        </Text>
+      )}
+    </YStack>
+  )
+}
+
+function SingleTimePicker({ block, onChange }: TimePickerProps) {
   const tz = block.timezone || DEFAULT_TIMEZONE
   const [mode, setMode] = useState<'precise' | 'text'>(() =>
     block.display && !block.startsAt ? 'text' : 'precise'
@@ -68,13 +138,14 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
   const allDay = !!block.allDay
   const startWall = utcToWallParts(block.startsAt, tz)
   const endWall = utcToWallParts(block.endsAt, tz)
-  // An all-day block is about days (#390): its stored midnight / 23:59 are never
-  // shown as times.
+  // Dates with no times (#390): the words name the days; the times are the
+  // organisers' to give. The stored midnight / 23:59 only bound the days and are
+  // never shown as times.
   const start = allDay ? { ...startWall, time: '' } : startWall
   const end = allDay ? { ...endWall, time: '' } : endWall
 
-  // No option to tick (#390): the times decide. A date with no time is about
-  // the day(s); giving a time makes it a timed event.
+  // No option to tick (#390): the author gives a time or doesn't. Without one
+  // the post names the days only, and says nothing about when on them.
   const setStart = (date: string, time: string) => {
     if (!date) {
       onChange({ ...block, startsAt: undefined })
@@ -280,10 +351,6 @@ export function TimePicker({ block, onChange }: TimePickerProps) {
               />
             </XStack>
           </YStack>
-
-          <Text fontSize="$2" color="$color10">
-            No time means all day.
-          </Text>
 
           <Button
             size="$2"

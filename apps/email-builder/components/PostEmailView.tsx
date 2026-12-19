@@ -23,7 +23,7 @@ import {
   personMetaLine,
   personRoleLabel,
 } from '@my/ui/src/post-view/post-view-format'
-import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
+import { emailInline } from '@my/ui/src/post-view/reader-inline'
 import {
   blockIndex,
   findMarkers,
@@ -85,7 +85,7 @@ const blockSection: React.CSSProperties = { margin: '0 0 16px 0' }
  * rather than shipping a literal `{{time:t1}}` to the list.
  */
 function TextBlockView({ block, blocks }: { block: TextBlock; blocks?: Block[] }) {
-  const body = flattenMarkers(block.body ?? '', inlineSummary, blockIndex(blocks ?? []))
+  const body = flattenMarkers(block.body ?? '', emailInline, blockIndex(blocks ?? []))
   if (!body.trim()) return null
   return (
     <Section style={blockSection}>
@@ -172,12 +172,27 @@ function LocationBlockView({ block }: { block: LocationBlock }) {
           {online.dialInNumber ? <Text style={subLine}>Dial-in: {online.dialInNumber}</Text> : null}
           {online.additionalInfo ? <Text style={subLine}>{online.additionalInfo}</Text> : null}
         </Section>
+      ) : block.onlineWithheld ? (
+        <Text style={subLine}>Also online, for members. Sign in on the website to join.</Text>
       ) : null}
     </Section>
   )
 }
 
 function TimeBlockView({ block }: { block: TimeBlock }) {
+  if (block.slots?.length) {
+    // A program: the lines as typed (an inbox has no reader zone or "now").
+    return (
+      <Section style={blockSection}>
+        <Text style={blockLabel}>{block.label || 'Program'}</Text>
+        {block.slots.map((s, i) => (
+          <Text key={i} style={{ ...subLine, margin: '2px 0' }}>
+            {s.line}
+          </Text>
+        ))}
+      </Section>
+    )
+  }
   const { label, dateLine, timeLine } = formatTimeBlock(block)
   if (!dateLine && !timeLine && !label) return null
   return (

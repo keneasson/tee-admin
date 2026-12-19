@@ -208,7 +208,11 @@ export interface LocationBlock extends BlockBase {
   mapsUrl?: string // pii:'location-precise'
   /** Author toggle: a private residence is hidden whole for anon (design §8.1). */
   privateResidence?: boolean
-  onlineMeeting?: OnlineMeetingInfo // pii:'none' — virtual meeting link/details
+  // Members only (owner decision 2026-12-13): the link, ID and password let
+  // anyone into the meeting. Below the reveal tier it is dropped and
+  // `onlineWithheld` says there is one ("Also online, for members").
+  onlineMeeting?: OnlineMeetingInfo
+  onlineWithheld?: boolean
 }
 
 /**
@@ -233,9 +237,13 @@ export interface TimeBlock extends BlockBase {
   timezone?: string // IANA (e.g. 'America/Toronto')
   display?: string // free-text time when no ISO value (e.g. '7:30pm')
   /**
-   * A date (or date range) with no clock time — "January 15 - 17, 2027" (#390).
-   * `startsAt` is midnight of the first day and `endsAt` the end of the last,
-   * in `timezone`; renderers show the dates only.
+   * DATES ONLY — the words name days with no clock time: "January 15 - 17,
+   * 2027" (#390). It does NOT mean "all day": a weekend is usually Friday
+   * evening, Saturday afternoon and evening, Sunday morning, and the author
+   * knows which. `startsAt` / `endsAt` (midnight of the first day, 23:59 of
+   * the last, in `timezone`) only bound the days for listing and reminders;
+   * readers are shown the dates and never a time. (Stored key kept as
+   * `allDay` for the posts already saved.)
    */
   allDay?: boolean
   /**
@@ -243,6 +251,28 @@ export interface TimeBlock extends BlockBase {
    * ⇒ defaults to `['eve-of']`, preserving the Phase 4a behaviour exactly.
    */
   remind?: ReminderOffset[]
+  /**
+   * A program (#398): the words are several lines that start with times
+   * ("2:00pm Class 1 - Joab"). Each line is a slot. The lines stay as typed on
+   * `text`; the slots are the data behind them. pii: `who` is a person's name.
+   */
+  slots?: ProgramSlot[]
+}
+
+/** One line of a program, as wall-clock time in the block's `timezone`. */
+export interface ProgramSlot {
+  /** 'YYYY-MM-DD' when the program names its days; else the block's own date. */
+  day?: string
+  /** 'HH:mm' 24h */
+  time: string
+  /** 'HH:mm' 24h — the next slot's start on the same day. */
+  until?: string
+  /** What happens ("Class 1", "break"). */
+  what: string
+  /** Who leads it, as written ("Joab"). */
+  who?: string
+  /** The line exactly as typed. */
+  line: string
 }
 
 /** PDF/image attachment. PII can be baked into pixels — unredactable — so under a

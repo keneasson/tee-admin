@@ -25,7 +25,7 @@ import type {
 } from '@my/app/types/post'
 import { genId } from '@my/ui/src/post-editor/post-reducer'
 import { DEFAULT_TIMEZONE } from '@my/app/utils/timezone'
-import { parseDatePhrase, parsePersonPhrase } from './resolvers/phrase-parse'
+import { parseDatePhrase, parsePersonPhrase, parseProgram } from './resolvers/phrase-parse'
 import { wallTimeToUtc } from './resolvers/time-resolve'
 import { looksLikeUrl, normalizeUrl } from './resolvers/link-resolve'
 
@@ -105,12 +105,18 @@ export function makeToolBlock(kind: ToolKind): Block {
  *               (Cambridge Ecclesia)" → John Smith, Cambridge); the resolver
  *               searches the Person Directory to connect the real person.
  *  - time     → `text` + the dates read from it ("January 15 - 17, 2027" → an
- *               all-day 15–17 Jan 2027). Unreadable → the words only.
+ *               dates-only 15–17 Jan 2027, no times assumed). Unreadable → the words only.
  *  - link     → a URL-looking selection seeds `url`; otherwise `text`
  *  - registration → a URL-looking selection seeds `registrationUrl`; otherwise `notes`
  *  - flyer    → the seed is IGNORED (an image can't come from selected text)
  */
-export function makeSeededToolBlock(kind: ToolKind, seed: string, today: Date = new Date()): Block {
+export function makeSeededToolBlock(
+  kind: ToolKind,
+  seed: string,
+  today: Date = new Date(),
+  /** 'YYYY-MM-DD' — the event's date, so a program's slots land on it. */
+  eventDate?: string
+): Block {
   const text = seed.trim()
   switch (kind) {
     case 'location':
@@ -124,7 +130,7 @@ export function makeSeededToolBlock(kind: ToolKind, seed: string, today: Date = 
       return { id: genId(), kind: 'person', role: 'other', people: [person], text } satisfies PersonBlock
     }
     case 'time':
-      return timeBlockFromPhrase(text, DEFAULT_TIMEZONE, today)
+      return timeBlockFromPhrase(text, DEFAULT_TIMEZONE, today, eventDate)
     case 'link':
       return looksLikeUrl(text)
         ? ({ id: genId(), kind: 'link', url: normalizeUrl(text) } satisfies LinkBlock)
@@ -142,10 +148,23 @@ export function makeSeededToolBlock(kind: ToolKind, seed: string, today: Date = 
 /**
  * A Time block for words the author selected: the words stay as written
  * (`text`), and the dates they name become real dates. No clock time in the
- * words → an all-day block (midnight of the first day to 23:59 of the last).
+ * words → the dates only; no times are assumed (the stored midnight / 23:59
+ * just bound the days).
  */
-export function timeBlockFromPhrase(text: string, timezone: string, today: Date = new Date()): TimeBlock {
+export function timeBlockFromPhrase(
+  text: string,
+  timezone: string,
+  today: Date = new Date(),
+  eventDate?: string
+): TimeBlock {
   const block: TimeBlock = { id: genId(), kind: 'time', timezone, text }
+  // Several lines that start with times are a program (#398): one slot a line.
+  const slots = parseProgram(text, eventDate, today)
+  if (slots) {
+    block.label = 'Program'
+    block.slots = slots
+    return block
+  }
   const parsed = parseDatePhrase(text, today)
   if (!parsed) return block
   const lastDay = parsed.endDate ?? parsed.startDate

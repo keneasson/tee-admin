@@ -22,7 +22,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { $getNodeByKey, BLUR_COMMAND, COMMAND_PRIORITY_LOW, FOCUS_COMMAND } from 'lexical'
+import { $getNodeByKey, $getSelection, $isRangeSelection, BLUR_COMMAND, COMMAND_PRIORITY_LOW, FOCUS_COMMAND } from 'lexical'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { YStack, XStack, Text, Button, Separator, Input } from '@my/ui'
 import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
@@ -40,6 +40,7 @@ import { getBlockDef } from '@my/ui/src/post-editor/registry'
 import { registerDefaultBlocks } from '@my/ui/src/post-editor/register-default-blocks'
 import { TOOLS, type ToolKind } from '@my/app/features/post-editor/tool-blocks'
 import { useEditSession } from './edit-session'
+import { keyboardInset } from './keyboard-inset'
 import { $isPostBlockNode } from './post-block-node'
 import { LocationResolver } from './widgets/location-resolver'
 import { PersonResolver } from './widgets/person-resolver'
@@ -66,6 +67,43 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
   const [hoverToolbar, setHoverToolbar] = useState(false)
   const dragOffset = useRef<{ dx: number; dy: number } | null>(null)
   const { editingKey } = useEditSession()
+  // Phones and tablets: no hover, and the panel would cover the post. There it
+  // shows only while words are selected (or a tool waits for a tap, or a tag is
+  // open), and sits along the bottom of the screen.
+  const [touch, setTouch] = useState(false)
+  const [hasSelection, setHasSelection] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(pointer: coarse)')
+    const update = () => setTouch(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+  // The part of the screen the keyboard leaves visible: the panel sits on top
+  // of the keyboard, never behind it.
+  const [view, setView] = useState<{ inset: number; height: number } | null>(null)
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!touch || !vv) return
+    const update = () => setView({ inset: keyboardInset(window.innerHeight, vv.height, vv.offsetTop), height: vv.height })
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [touch])
+  useEffect(
+    () =>
+      editor.registerUpdateListener(({ editorState }) => {
+        editorState.read(() => {
+          const sel = $getSelection()
+          setHasSelection($isRangeSelection(sel) && !sel.isCollapsed() && sel.getTextContent().trim().length > 0)
+        })
+      }),
+    [editor]
+  )
 
   // This toolbar belongs to ONE editor. On a page with several editors (e.g. the
   // showcase) each renders its own fixed toolbar; without gating they'd stack.
@@ -124,14 +162,50 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
   }, [armed, editingKey, onArm])
 
   const editing = editingKey != null
-  const visible = focused || hoverToolbar || armed != null || editing
+  const visible = touch
+    ? armed != null || editing || (focused && hasSelection)
+    : focused || hoverToolbar || armed != null || editing
+
+  // Phones: the panel must not hide the words being worked on. Give the page
+  // room to scroll past the panel, then bring the selection (or the open tag)
+  // to just above it.
+  const panelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!touch || !visible || !panel) return
+    const before = document.body.style.paddingBottom
+    // Room for the panel AND the keyboard under it.
+    document.body.style.paddingBottom = `${panel.offsetHeight + (view?.inset ?? 0) + 16}px`
+    const sel = window.getSelection()
+    const target = editingKey
+      ? editor.getElementByKey(editingKey)?.getBoundingClientRect()
+      : sel && sel.rangeCount > 0
+        ? sel.getRangeAt(0).getBoundingClientRect()
+        : undefined
+    const panelTop = panel.getBoundingClientRect().top
+    if (target && target.height > 0 && target.bottom > panelTop - 12) {
+      window.scrollBy({ top: target.bottom - panelTop + 24, behavior: 'smooth' })
+    }
+    return () => {
+      document.body.style.paddingBottom = before
+    }
+  }, [touch, visible, editingKey, view?.inset, editor])
+
   if (!visible) return null
 
   return (
     <div
-      style={{ position: 'fixed', left: pos.x, top: pos.y, zIndex: 1000, width: editing ? 320 : 244 }}
-      onMouseEnter={() => setHoverToolbar(true)}
-      onMouseLeave={() => setHoverToolbar(false)}
+      ref={panelRef}
+      style={
+        touch
+          ? { position: 'fixed', left: 8, right: 8, bottom: 8 + (view?.inset ?? 0), zIndex: 1000 }
+          : { position: 'fixed', left: pos.x, top: pos.y, zIndex: 1000, width: editing ? 320 : 244 }
+      }
+      onMouseEnter={touch ? undefined : () => setHoverToolbar(true)}
+      onMouseLeave={touch ? undefined : () => setHoverToolbar(false)}
+      // Keep the selection when a tool is tapped: without this, the tap moves
+      // focus out of the post and the selected words are lost.
+      onPointerDown={touch && !editing ? (e) => e.preventDefault() : undefined}
     >
       <YStack
         borderWidth={1}
@@ -143,7 +217,7 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
         shadowOffset={{ width: 0, height: 4 }}
         elevation="$4"
         overflow="hidden"
-        maxHeight="80vh"
+        maxHeight={touch ? (view ? Math.round(view.height * 0.5) : '50vh') : '80vh'}
       >
         {/* Drag handle / header — a native div so DOM mouse-drag is reliable. */}
         <div onMouseDown={onHandleDown} style={{ cursor: 'grab' }}>
@@ -327,8 +401,10 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
   const Editor = def?.Editor
 
   return (
-    <YStack>
-      <YStack padding="$3" gap="$3" overflow="scroll">
+    // The fields scroll; Remove / Done always stay in view (on a phone the
+    // panel is capped at half the screen).
+    <YStack flexShrink={1} minHeight={0}>
+      <YStack padding="$3" gap="$3" overflow="scroll" flexShrink={1} minHeight={0}>
         {inline && draft.kind !== 'flyer' ? (
           <YStack gap="$1">
             <Text fontSize="$1" fontWeight="600" color="$color10" textTransform="uppercase" letterSpacing={0.5}>

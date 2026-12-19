@@ -35,7 +35,8 @@ import { $insertNodeToNearestRoot } from '@lexical/utils'
 import { $createPostBlockNode, $isPostBlockNode } from './post-block-node'
 import { $getRoot } from 'lexical'
 import { makeToolBlock, makeSeededToolBlock, type ToolKind } from '@my/app/features/post-editor/tool-blocks'
-import { isPhraseKind } from '@my/app/types/post'
+import { isPhraseKind, type TimeBlock } from '@my/app/types/post'
+import { utcToWallTime } from '@my/app/features/post-editor/resolvers/time-resolve'
 import { useEditSession } from './edit-session'
 
 export interface ArmedToolPluginProps {
@@ -67,6 +68,25 @@ function findNodeKeyByBlockId(
     walk($getRoot().getChildren() as any)
   })
   return key
+}
+
+/** The event's date ('YYYY-MM-DD'): the first dated, non-program time tag in the post. */
+function $eventDate(): string | undefined {
+  let found: string | undefined
+  const walk = (nodes: any[]) => {
+    for (const node of nodes) {
+      if (found) return
+      if ($isPostBlockNode(node)) {
+        const b = node.getBlock()
+        if (b.kind === 'time' && b.startsAt && !(b as TimeBlock).slots?.length) {
+          found = utcToWallTime(b.startsAt, b.timezone || 'America/Toronto').slice(0, 10) || undefined
+        }
+      }
+      if (typeof node.getChildren === 'function') walk(node.getChildren())
+    }
+  }
+  walk($getRoot().getChildren() as any)
+  return found
 }
 
 export function ArmedToolPlugin({ armed, onInserted }: ArmedToolPluginProps) {
@@ -111,14 +131,16 @@ export function ArmedToolPlugin({ armed, onInserted }: ArmedToolPluginProps) {
         const text = sel.getTextContent().trim()
         if (text.length === 0) return
 
-        const block = makeSeededToolBlock(armed, text)
+        const block = makeSeededToolBlock(armed, text, new Date(), $eventDate())
         converted = true
 
         // A phrase kind stays WHERE THE AUTHOR WROTE IT. Identifying "11:00 AM"
         // as a Time must not tear it out of "First class starts at 11:00 AM in
         // the hall" and restack it. `insertNodes` puts the inline node at the
         // caret inside the paragraph; `$insertNodeToNearestRoot` would lift it.
-        if (isPhraseKind(block.kind)) {
+        // A program is several lines: it keeps its own place, as a block.
+        const isProgram = block.kind === 'time' && !!block.slots?.length
+        if (isPhraseKind(block.kind) && !isProgram) {
           sel.removeText()
           sel.insertNodes([$createPostBlockNode(block, true)])
         } else {
