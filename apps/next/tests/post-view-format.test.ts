@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   personRoleLabel,
   formatPersonName,
+  blockPersonName,
   personMetaLine,
   locationAddressLines,
   locationMapsHref,
@@ -253,5 +254,16 @@ describe('all-seven-kinds display coverage', () => {
     expect(link.label).toBe('More')
     // text body renders via MarkdownLiteText at the component layer.
     expect(text.body.startsWith('#')).toBe(true)
+  })
+})
+
+describe('blockPersonName', () => {
+  const person = { id: 'p1', firstName: 'Alex', lastName: 'Example' }
+  it('shows the corrected words for a lone person', () => {
+    expect(blockPersonName({ text: 'Bro. Alexander Example', people: [person] }, person)).toBe('Bro. Alexander Example')
+  })
+  it('falls back to the formatted name with no words, or with several people', () => {
+    expect(blockPersonName({ people: [person] }, person)).toBe('Alex Example')
+    expect(blockPersonName({ text: 'both', people: [person, { id: 'p2', firstName: 'Sam' }] }, person)).toBe('Alex Example')
   })
 })

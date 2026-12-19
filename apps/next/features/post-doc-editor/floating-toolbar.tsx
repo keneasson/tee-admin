@@ -422,6 +422,10 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
     )
   }
 
+  // The words are editable whenever the document shows words for this tag: any
+  // tag inside a sentence, and a person, which is always drawn as just a name
+  // (even when placed as its own block).
+  const showWords = (inline || draft.kind === 'person') && draft.kind !== 'flyer'
   const def = getBlockDef(draft.kind)
   const Editor = def?.Editor
   const panel: PanelProps = {
@@ -429,7 +433,7 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
     onChange: writeBack,
     words: draft.text ?? inlineSummary(draft),
     onReplaceWords: (t) => writeBack({ ...draft, text: t.trim() ? t : undefined }),
-    wordsShownByHost: inline && draft.kind !== 'flyer',
+    wordsShownByHost: showWords,
     onClose: endEdit,
   }
 
@@ -438,7 +442,7 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
     // buttons: changes apply as they are made and the X closes (owner sketches).
     <YStack flexShrink={1} minHeight={0}>
       <YStack padding="$3" gap="$3" overflow="scroll" flexShrink={1} minHeight={0}>
-        {inline && draft.kind !== 'flyer' ? (
+        {showWords ? (
           <Input
             value={draft.text ?? inlineSummary(draft)}
             onChangeText={(t) => writeBack({ ...draft, text: t.trim() ? t : undefined })}

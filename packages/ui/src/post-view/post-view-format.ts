@@ -48,6 +48,16 @@ export function formatPersonName(person: BlockPerson): string {
 }
 
 /**
+ * The name a person block shows. A lone person whose words the author wrote or
+ * corrected (`block.text`) shows exactly those words; redaction already drops the
+ * words below the member tier, which then reads from the first-name floor.
+ */
+export function blockPersonName(block: { text?: string; people: BlockPerson[] }, person: BlockPerson): string {
+  const words = block.text?.trim()
+  return block.people.length === 1 && words ? words : formatPersonName(person)
+}
+
+/**
  * A secondary "meta" line for a person — sub-role label, ecclesia, age — joined
  * with middots. Empty string when there's nothing to show. `contact`/`bio` are
  * rendered separately (they may be long / need their own affordance).
