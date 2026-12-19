@@ -51,6 +51,20 @@ export interface BlockWidgetProps {
   inline?: boolean
 }
 
+/** Has this tag been linked to something real (a person, place, URL)? */
+export function isBlockLinked(block: Block): boolean {
+  switch (block.kind) {
+    case 'person':
+      return block.people.some((p) => Boolean(p.personId))
+    case 'location':
+      return Boolean(block.ecclesiaId || block.ecclesiaRef || block.placeId)
+    case 'link':
+      return Boolean(block.url?.trim())
+    default:
+      return false
+  }
+}
+
 export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps) {
   const [editor] = useLexicalComposerContext()
   const { editingKey, beginEdit } = useEditSession()
@@ -137,8 +151,9 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
           // A dotted underline is the only editor-space hint — enough to say
           // "this carries meaning", quiet enough to still read as a sentence.
           textDecoration: 'underline',
-          textDecorationStyle: 'dotted',
-          textDecorationColor: isEditing ? 'var(--blue8)' : 'var(--blue6)',
+          // Dotted = a tag nothing is linked to yet; solid and stronger = linked.
+          textDecorationStyle: isBlockLinked(block) ? 'solid' : 'dotted',
+          textDecorationColor: isEditing || isBlockLinked(block) ? 'var(--blue9)' : 'var(--blue6)',
           textUnderlineOffset: 3,
           backgroundColor: isEditing ? 'var(--blue3)' : hovered ? 'var(--blue2)' : 'transparent',
           transition: 'background-color 120ms ease',

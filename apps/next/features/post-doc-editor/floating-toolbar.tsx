@@ -465,6 +465,13 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
           </Text>
         )}
       </YStack>
+      {/* Save, bottom right, as in the owner's sketches. Changes are already
+          applied as they are made, so this confirms and closes. */}
+      <XStack padding="$2" paddingTop="$0" justifyContent="flex-end">
+        <Button size="$3" theme="blue" onPress={endEdit}>
+          Save
+        </Button>
+      </XStack>
     </YStack>
   )
 }
