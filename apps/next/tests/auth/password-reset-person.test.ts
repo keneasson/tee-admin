@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   legacyReset: vi.fn(),
   deleteToken: vi.fn(),
   sendReset: vi.fn(),
+  validatePassword: vi.fn(),
 }))
 
 vi.mock('@my/app/provider/dynamodb/repositories/person-repository', () => ({
@@ -34,7 +35,7 @@ vi.mock('../../utils/dynamodb/credentials-users', () => ({
 }))
 vi.mock('../../utils/email/send-verification-email', () => ({ sendPasswordResetEmail: h.sendReset }))
 vi.mock('../../utils/password', () => ({
-  validatePassword: vi.fn(() => ({ isValid: true, errors: [] })),
+  validatePassword: h.validatePassword,
   hashPassword: vi.fn(async (p: string) => `hash:${p}`),
   verifyPassword: vi.fn(),
 }))
@@ -67,6 +68,7 @@ beforeEach(() => {
   h.findLegacy.mockResolvedValue(null)
   h.createToken.mockResolvedValue('token-1')
   h.legacyReset.mockResolvedValue(false)
+  h.validatePassword.mockReturnValue({ isValid: true, errors: [] })
 })
 
 describe('forgot-password', () => {
@@ -100,5 +102,21 @@ describe('reset-password', () => {
     expect(h.updatePassword).not.toHaveBeenCalled()
     // Only that address's own legacy record is reset.
     expect(h.legacyReset).toHaveBeenCalledWith('token-1', 'attacker passphrase')
+  })
+
+  it('an invalid, expired or used token is refused and nothing is changed', async () => {
+    h.validateToken.mockResolvedValue(null)
+    const res = await resetPOST(post({ token: 'stale', password: 'a long new passphrase' }))
+    expect(res.status).toBe(400)
+    expect(h.updatePassword).not.toHaveBeenCalled()
+    expect(h.legacyReset).not.toHaveBeenCalled()
+  })
+
+  it('a weak password is refused before the token is even checked', async () => {
+    h.validatePassword.mockReturnValue({ isValid: false, errors: ['too short'] })
+    const res = await resetPOST(post({ token: 'token-1', password: 'short' }))
+    expect(res.status).toBe(400)
+    expect(h.validateToken).not.toHaveBeenCalled()
+    expect(h.updatePassword).not.toHaveBeenCalled()
   })
 })
