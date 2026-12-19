@@ -23,7 +23,7 @@
  * in vitest cleanly).
  */
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import {
   $getSelection,
@@ -32,6 +32,7 @@ import {
   COMMAND_PRIORITY_LOW,
 } from 'lexical'
 import { $insertNodeToNearestRoot } from '@lexical/utils'
+import { $nextMemory, $restoreRange, type RangeMemory } from './selection-memory'
 import { $createPostBlockNode, $isPostBlockNode } from './post-block-node'
 import { $getRoot } from 'lexical'
 import { makeToolBlock, makeSeededToolBlock, type ToolKind } from '@my/app/features/post-editor/tool-blocks'
@@ -92,6 +93,21 @@ function $eventDate(): string | undefined {
 export function ArmedToolPlugin({ armed, onInserted }: ArmedToolPluginProps) {
   const [editor] = useLexicalComposerContext()
   const { beginEdit } = useEditSession()
+  // The last real selection (see selection-memory.ts): a tool tap on a phone can
+  // leave the editor with no selection while the words are still highlighted.
+  const lastRange = useRef<RangeMemory | null>(null)
+
+  useEffect(
+    () =>
+      editor.registerUpdateListener(({ editorState }) => {
+        editorState.read(() => {
+          const next = $nextMemory()
+          if ('set' in next) lastRange.current = next.set
+          else if ('clear' in next) lastRange.current = null
+        })
+      }),
+    [editor]
+  )
 
   useEffect(() => {
     if (!armed) return
@@ -126,7 +142,11 @@ export function ArmedToolPlugin({ armed, onInserted }: ArmedToolPluginProps) {
     let converted = false
     editor.update(
       () => {
-        const sel = $getSelection()
+        let sel = $getSelection()
+        if ((!$isRangeSelection(sel) || sel.isCollapsed()) && lastRange.current) {
+          // Lost on the tap but still the author's selection: put it back.
+          sel = $restoreRange(lastRange.current)
+        }
         if (!$isRangeSelection(sel) || sel.isCollapsed()) return
         const text = sel.getTextContent().trim()
         if (text.length === 0) return
