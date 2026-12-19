@@ -19,7 +19,10 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: 'http://localhost:4000',
+    baseURL: process.env.E2E_BASE_URL || 'http://localhost:4000',
+    extraHTTPHeaders: process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+      ? { 'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET }
+      : undefined,
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
     /* Take screenshot on failure */
@@ -27,7 +30,7 @@ export default defineConfig({
   },
 
   /* Configure dev server for tests */
-  webServer: {
+  webServer: process.env.E2E_BASE_URL ? undefined : {
     command: 'yarn web',
     port: 4000,
     reuseExistingServer: !process.env.CI,
@@ -38,24 +41,28 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: ['**/*-mobile.spec.ts'],
       use: { ...devices['Desktop Chrome'] },
     },
 
     {
       name: 'firefox',
+      testIgnore: ['**/*-mobile.spec.ts'],
       use: { ...devices['Desktop Firefox'] },
     },
 
     {
       name: 'webkit',
+      testIgnore: ['**/*-mobile.spec.ts'],
       use: { ...devices['Desktop Safari'] },
     },
 
-    /* Test against mobile viewports. */
-    // {
-    //   name: 'Mobile Chrome',
-    //   use: { ...devices['Pixel 5'] },
-    // },
+    // A phone profile, for the specs that are about the phone experience only.
+    {
+      name: 'mobile-chrome',
+      testMatch: ['**/*-mobile.spec.ts'],
+      use: { ...devices['Pixel 7'] },
+    },
     // {
     //   name: 'Mobile Safari',
     //   use: { ...devices['iPhone 12'] },
