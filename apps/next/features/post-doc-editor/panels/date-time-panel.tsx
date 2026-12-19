@@ -44,7 +44,6 @@ export function DateTimePanel({ block, onChange, words }: PanelProps<TimeBlock>)
     if (!block.startsAt && (fields.startDate || fields.endDate)) {
       onChange(applyFields(block, fields, tz))
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const update = (patch: Partial<TimeFields>) => {
