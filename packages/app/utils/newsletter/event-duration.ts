@@ -30,7 +30,7 @@ export class EventDurationCalculator {
         return this.calculateWeeksFromPublish(event, currentDate, 3)
 
       case '3_weeks_from_first_inclusion':
-        return this.calculateWeeksFromFirstInclusion(firstIncludedDate, currentDate, 3)
+        return this.calculateWeeksFromFirstInclusion(this.inclusionAnchor(event, firstIncludedDate), currentDate, 3)
       
       case '3_weeks_or_until_event_date':
         return this.calculateWeeksOrUntilEvent(event, currentDate, firstIncludedDate, 3)
@@ -182,6 +182,19 @@ export class EventDurationCalculator {
    * Include for X weeks from first inclusion
    * Used for: funeral announcements
    */
+  /**
+   * When a newsletter has not yet recorded a first inclusion, the clock still
+   * starts: at the day the item was published (or created). Without this an item
+   * nobody ever sent through a newsletter had no start date and showed forever
+   * (an engagement from last January was still listed).
+   */
+  private static inclusionAnchor(event: any, firstIncludedDate: Date | undefined): Date | undefined {
+    if (firstIncludedDate) return firstIncludedDate
+    const raw = event?.publishDate ?? event?.createdAt
+    const d = raw ? new Date(raw) : undefined
+    return d && !Number.isNaN(d.getTime()) ? d : undefined
+  }
+
   private static calculateWeeksFromFirstInclusion(firstIncludedDate: Date | undefined, currentDate: Date, weeks: number): DurationCalculationResult {
     if (!firstIncludedDate) {
       // First time being included
@@ -217,7 +230,7 @@ export class EventDurationCalculator {
     const eventDate = this.getEventDate(event)
     
     // Calculate weeks from first inclusion
-    const weeksResult = this.calculateWeeksFromFirstInclusion(firstIncludedDate, currentDate, weeks)
+    const weeksResult = this.calculateWeeksFromFirstInclusion(this.inclusionAnchor(event, firstIncludedDate), currentDate, weeks)
     
     // Calculate until event date
     const eventResult = eventDate ? this.calculateUntilEventDate(event, currentDate) : null

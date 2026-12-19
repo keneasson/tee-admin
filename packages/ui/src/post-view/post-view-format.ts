@@ -106,7 +106,8 @@ export function locationMapsHref(block: LocationBlock): string | undefined {
     .filter(Boolean)
     .join(', ')
   if (!query) return undefined
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+  const place = block.placeId ? `&query_place_id=${encodeURIComponent(block.placeId)}` : ''
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}${place}`
 }
 
 export interface FormattedTime {
