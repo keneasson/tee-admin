@@ -25,6 +25,7 @@ import { $getNodeByKey, type NodeKey } from 'lexical'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { XStack, Text } from '@my/ui'
 import { BlockView } from '@my/ui/src/post-view/post-view'
+import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
 import {
   Pencil,
   Trash2,
@@ -107,12 +108,18 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
 
   const empty = isBlockEmpty(block)
 
+  // A person in the editor is ONLY their name. The published layout (People
+  // heading, ecclesia line, bio, contact) belongs to the reader's page; in the
+  // editor the name is the handle, and everything else lives in the Edit panel.
+  // So a stacked person block is drawn exactly like an inline one.
+  const asChip = inline || (block.kind === 'person' && !empty)
+
   // INLINE: the value is a phrase inside the author's sentence, so it must sit
   // in the line box — no vertical margin, no block display, and a tight ring so
   // it reads as part of the text rather than as an embedded panel. The words
   // around it stay ordinary prose, which is what lets the author add the one
   // extra detail a fixed widget could never hold.
-  if (inline) {
+  if (asChip) {
     return (
       <span
         contentEditable={false}
@@ -120,6 +127,7 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={onEdit}
+        onClickCapture={keepInEditor}
         style={{
           position: 'relative',
           display: 'inline',
@@ -136,7 +144,13 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
           transition: 'background-color 120ms ease',
         }}
       >
-        {empty ? <PlaceholderChip block={block} onPress={onEdit} /> : <BlockView block={block} inline />}
+        {empty ? (
+          <PlaceholderChip block={block} onPress={onEdit} />
+        ) : block.kind === 'person' && !inline ? (
+          <Text>{inlineSummary(block)}</Text>
+        ) : (
+          <BlockView block={block} inline />
+        )}
       </span>
     )
   }
@@ -150,6 +164,11 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
       suppressContentEditableWarning
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
+      onClickCapture={(e) => {
+        // A link inside the element (directions, a person's page) must never
+        // take the author out of the editor: tapping it opens the Edit panel.
+        if (keepInEditor(e)) onEdit()
+      }}
       style={{
         position: 'relative',
         margin: '12px 0',
@@ -176,6 +195,20 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
       ) : null}
     </div>
   )
+}
+
+/**
+ * The document renders the PUBLISHED view, whose links are real links. In the
+ * editor a tap on one must select/edit the element, never navigate away.
+ * Returns true when it swallowed a link click.
+ */
+function keepInEditor(e: React.MouseEvent): boolean {
+  const target = e.target as HTMLElement | null
+  if (target?.closest?.('a')) {
+    e.preventDefault()
+    return true
+  }
+  return false
 }
 
 // ---- Editor-space hover affordance (floats at the element's top-right edge) ---
