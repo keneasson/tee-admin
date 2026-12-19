@@ -26,7 +26,7 @@ import { SKIP_DOM_SELECTION_TAG, $getNodeByKey, $getSelection, $isRangeSelection
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { YStack, XStack, Text, Button, Separator, Input } from '@my/ui'
 import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
-import { GripVertical, ChevronDown, ChevronRight, MapPin, Check, X } from '@tamagui/lucide-icons'
+import { GripVertical, X } from '@tamagui/lucide-icons'
 import type {
   Block,
   FlyerBlock,
@@ -63,7 +63,6 @@ export interface FloatingToolbarProps {
 export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
   const [editor] = useLexicalComposerContext()
   const [pos, setPos] = useState({ x: 24, y: 120 })
-  const [collapsed, setCollapsed] = useState(false)
   const [focused, setFocused] = useState(false)
   const [hoverToolbar, setHoverToolbar] = useState(false)
   const dragOffset = useRef<{ dx: number; dy: number } | null>(null)
@@ -96,16 +95,30 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
       vv.removeEventListener('scroll', update)
     }
   }, [touch])
-  useEffect(
-    () =>
-      editor.registerUpdateListener(({ editorState }) => {
-        editorState.read(() => {
-          const sel = $getSelection()
-          setHasSelection($isRangeSelection(sel) && !sel.isCollapsed() && sel.getTextContent().trim().length > 0)
-        })
-      }),
-    [editor]
-  )
+  // Is there selected text inside THIS editor? Read from the page selection, so
+  // it comes back every time words are selected again (no dependence on focus
+  // events, which a tap on the tool itself can swallow).
+  useEffect(() => {
+    const check = () => {
+      const root = editor.getRootElement()
+      const sel = window.getSelection()
+      const inside =
+        !!root &&
+        !!sel &&
+        sel.rangeCount > 0 &&
+        !sel.isCollapsed &&
+        root.contains(sel.anchorNode) &&
+        sel.toString().trim().length > 0
+      setHasSelection(inside)
+    }
+    check()
+    document.addEventListener('selectionchange', check)
+    const off = editor.registerUpdateListener(check)
+    return () => {
+      document.removeEventListener('selectionchange', check)
+      off()
+    }
+  }, [editor])
 
   // This toolbar belongs to ONE editor. On a page with several editors (e.g. the
   // showcase) each renders its own fixed toolbar; without gating they'd stack.
@@ -165,8 +178,8 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
 
   const editing = editingKey != null
   const visible = touch
-    ? armed != null || editing || (focused && hasSelection)
-    : armed != null || editing || ((focused || hoverToolbar) && hasSelection)
+    ? armed != null || editing || hasSelection
+    : armed != null || editing || hasSelection
 
   // Phones: the panel must not hide the words being worked on. Give the page
   // room to scroll past the panel, then bring the selection (or the open tag)
@@ -222,6 +235,7 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
         maxHeight={touch ? (view ? Math.round(view.height * 0.5) : '50vh') : '80vh'}
       >
         {/* Drag handle / header — a native div so DOM mouse-drag is reliable. */}
+        {editing ? (
         <div onMouseDown={onHandleDown} style={{ cursor: 'grab' }}>
           <XStack
             alignItems="center"
@@ -233,35 +247,18 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
             <XStack alignItems="center" gap="$2">
               <GripVertical size={16} color="$color10" />
               <Text fontSize="$3" fontWeight="700">
-                {editing ? panelTitle : 'Insert'}
+                {panelTitle}
               </Text>
             </XStack>
-            {editing ? (
-              <Button
-                size="$1"
-                chromeless
-                circular
-                icon={X}
-                aria-label="Close"
-                onPress={endEdit}
-              />
-            ) : (
-              <Button
-                size="$1"
-                chromeless
-                circular
-                icon={collapsed ? ChevronRight : ChevronDown}
-                aria-label={collapsed ? 'Expand toolbar' : 'Collapse toolbar'}
-                onPress={() => setCollapsed((c) => !c)}
-              />
-            )}
+            <Button size="$1" chromeless circular icon={X} aria-label="Close" onPress={endEdit} />
           </XStack>
         </div>
+        ) : null}
 
-        {collapsed ? null : editing ? (
+        {editing ? (
           <EditPanel key={editingKey} nodeKey={editingKey!} />
         ) : (
-          <InsertPanel armed={armed} onArm={onArm} />
+          <InsertPanel armed={armed} onArm={onArm} compact={touch} />
         )}
       </YStack>
     </div>
@@ -285,25 +282,20 @@ function useEditingTitle(editingKey: string | null): string {
 function InsertPanel({
   armed,
   onArm,
+  compact,
 }: {
   armed: ToolKind | null
   onArm: (kind: ToolKind | null) => void
+  /** Phones: one scrolling row, so it never fills the space above the keyboard. */
+  compact?: boolean
 }) {
-  const armedLabel = TOOLS.find((t) => t.kind === armed)?.label
   // Image / Flyer opens the file picker right away and places the chosen image
   // at the caret (#390) — never an empty "Add an image" box to come back to.
   const image = useInsertImage()
 
   return (
     <YStack padding="$2" gap="$2">
-      {armed ? (
-        <XStack alignItems="center" gap="$2" padding="$2" borderRadius="$3" backgroundColor="$blue3">
-          <MapPin size={14} color="$blue10" />
-          <Text fontSize="$2" color="$blue11" flex={1}>
-            Click in the document to place {armedLabel}. Esc to cancel.
-          </Text>
-        </XStack>
-      ) : image.uploading ? (
+      {image.uploading ? (
         <Text fontSize="$2" color="$blue11" paddingHorizontal="$1">
           Placing your image…
         </Text>
@@ -311,20 +303,16 @@ function InsertPanel({
         <Text fontSize="$2" color="$red11" paddingHorizontal="$1">
           {image.error}
         </Text>
-      ) : (
-        <Text fontSize="$2" color="$color10" paddingHorizontal="$1">
-          Select words and pick what they are, or pick a tool and click where it goes.
-        </Text>
-      )}
+      ) : null}
 
-      <YStack gap="$1">
+      <XStack gap="$1.5" flexWrap={compact ? 'nowrap' : 'wrap'} overflow="scroll">
         {TOOLS.map((tool) => {
           const isArmed = armed === tool.kind
           return (
             <Button
               key={tool.kind}
               size="$3"
-              justifyContent="flex-start"
+              flexShrink={0}
               disabled={!tool.enabled}
               opacity={tool.enabled ? 1 : 0.5}
               theme={isArmed ? 'blue' : undefined}
@@ -351,7 +339,7 @@ function InsertPanel({
             </Button>
           )
         })}
-      </YStack>
+      </XStack>
     </YStack>
   )
 }
