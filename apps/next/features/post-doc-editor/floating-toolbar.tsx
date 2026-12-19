@@ -42,12 +42,13 @@ import { TOOLS, type ToolKind } from '@my/app/features/post-editor/tool-blocks'
 import { useEditSession } from './edit-session'
 import { keyboardInset } from './keyboard-inset'
 import { $isPostBlockNode } from './post-block-node'
-import { LocationResolver } from './widgets/location-resolver'
-import { PersonResolver } from './widgets/person-resolver'
-import { TimePicker } from '@my/ui/src/post-editor/widgets/time-picker'
-import { LinkEditor } from '@my/ui/src/post-editor/widgets/link-editor'
-import { FlyerUploader } from './widgets/flyer-uploader'
-import { RegistrationEditor } from '@my/ui/src/post-editor/widgets/registration-editor'
+import { DateTimePanel } from './panels/date-time-panel'
+import { LinkPanel } from './panels/link-panel'
+import { PlacePanel } from './panels/place-panel'
+import { PersonPanel } from './panels/person-panel'
+import { RegistrationPanel } from './panels/registration-panel'
+import { ImagePanel } from './panels/image-panel'
+import { PANEL_TITLE, type PanelProps } from './panels/types'
 import { useInsertImage } from './image-insert'
 
 // Populate the block registry (idempotent) so Edit mode can look up each kind's
@@ -66,7 +67,8 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
   const [focused, setFocused] = useState(false)
   const [hoverToolbar, setHoverToolbar] = useState(false)
   const dragOffset = useRef<{ dx: number; dy: number } | null>(null)
-  const { editingKey } = useEditSession()
+  const { editingKey, endEdit } = useEditSession()
+  const panelTitle = useEditingTitle(editingKey)
   // Phones and tablets: no hover, and the panel would cover the post. There it
   // shows only while words are selected (or a tool waits for a tap, or a tag is
   // open), and sits along the bottom of the screen.
@@ -231,17 +233,28 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
             <XStack alignItems="center" gap="$2">
               <GripVertical size={16} color="$color10" />
               <Text fontSize="$3" fontWeight="700">
-                {editing ? 'Edit' : 'Insert'}
+                {editing ? panelTitle : 'Insert'}
               </Text>
             </XStack>
-            <Button
-              size="$1"
-              chromeless
-              circular
-              icon={collapsed ? ChevronRight : ChevronDown}
-              aria-label={collapsed ? 'Expand toolbar' : 'Collapse toolbar'}
-              onPress={() => setCollapsed((c) => !c)}
-            />
+            {editing ? (
+              <Button
+                size="$1"
+                chromeless
+                circular
+                icon={X}
+                aria-label="Close"
+                onPress={endEdit}
+              />
+            ) : (
+              <Button
+                size="$1"
+                chromeless
+                circular
+                icon={collapsed ? ChevronRight : ChevronDown}
+                aria-label={collapsed ? 'Expand toolbar' : 'Collapse toolbar'}
+                onPress={() => setCollapsed((c) => !c)}
+              />
+            )}
           </XStack>
         </div>
 
@@ -253,6 +266,18 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
       </YStack>
     </div>
   )
+}
+
+/** The open element's kind -> the title the tool's header shows (e.g. 'Place'). */
+function useEditingTitle(editingKey: string | null): string {
+  const [editor] = useLexicalComposerContext()
+  if (!editingKey) return 'Insert'
+  let title = 'Edit'
+  editor.getEditorState().read(() => {
+    const node = $getNodeByKey(editingKey)
+    if ($isPostBlockNode(node)) title = PANEL_TITLE[node.getBlock().kind] ?? 'Edit'
+  })
+  return title
 }
 
 // ---- Insert mode: the tool palette ------------------------------------------
@@ -399,57 +424,38 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
 
   const def = getBlockDef(draft.kind)
   const Editor = def?.Editor
+  const panel: PanelProps = {
+    block: draft,
+    onChange: writeBack,
+    words: draft.text ?? inlineSummary(draft),
+    onReplaceWords: (t) => writeBack({ ...draft, text: t.trim() ? t : undefined }),
+    onClose: endEdit,
+  }
 
   return (
-    // The fields scroll; Remove / Done always stay in view (on a phone the
-    // panel is capped at half the screen).
+    // The header (title + X) is the tool's own; the body scrolls. No footer
+    // buttons: changes apply as they are made and the X closes (owner sketches).
     <YStack flexShrink={1} minHeight={0}>
       <YStack padding="$3" gap="$3" overflow="scroll" flexShrink={1} minHeight={0}>
         {inline && draft.kind !== 'flyer' ? (
-          <YStack gap="$1">
-            <Text fontSize="$1" fontWeight="600" color="$color10" textTransform="uppercase" letterSpacing={0.5}>
-              Words in your post
-            </Text>
-            <Input
-              value={draft.text ?? inlineSummary(draft)}
-              onChangeText={(t) => writeBack({ ...draft, text: t.trim() ? t : undefined })}
-              aria-label="Words in your post"
-            />
-          </YStack>
+          <Input
+            value={draft.text ?? inlineSummary(draft)}
+            onChangeText={(t) => writeBack({ ...draft, text: t.trim() ? t : undefined })}
+            aria-label="Words in your post"
+          />
         ) : null}
-        {/* Purpose-built progressive widgets host their editor HERE in the floating
-            tool (never inline in the doc). Kinds not yet redesigned fall back to
-            the registry's block-form Editor. */}
         {draft.kind === 'location' ? (
-          <LocationResolver
-            block={draft as LocationBlock}
-            onChange={writeBack as (next: LocationBlock) => void}
-          />
+          <PlacePanel {...(panel as PanelProps<LocationBlock>)} />
         ) : draft.kind === 'person' ? (
-          <PersonResolver
-            block={draft as PersonBlock}
-            onChange={writeBack as (next: PersonBlock) => void}
-          />
+          <PersonPanel {...(panel as PanelProps<PersonBlock>)} />
         ) : draft.kind === 'time' ? (
-          <TimePicker
-            block={draft as TimeBlock}
-            onChange={writeBack as (next: TimeBlock) => void}
-          />
+          <DateTimePanel {...(panel as PanelProps<TimeBlock>)} />
         ) : draft.kind === 'link' ? (
-          <LinkEditor
-            block={draft as LinkBlock}
-            onChange={writeBack as (next: LinkBlock) => void}
-          />
+          <LinkPanel {...(panel as PanelProps<LinkBlock>)} />
         ) : draft.kind === 'flyer' ? (
-          <FlyerUploader
-            block={draft as FlyerBlock}
-            onChange={writeBack as (next: FlyerBlock) => void}
-          />
+          <ImagePanel {...(panel as PanelProps<FlyerBlock>)} />
         ) : draft.kind === 'registration' ? (
-          <RegistrationEditor
-            block={draft as RegistrationBlock}
-            onChange={writeBack as (next: RegistrationBlock) => void}
-          />
+          <RegistrationPanel {...(panel as PanelProps<RegistrationBlock>)} />
         ) : Editor ? (
           <Editor block={draft} onChange={writeBack} onRemove={removeNode} />
         ) : (
@@ -458,16 +464,6 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
           </Text>
         )}
       </YStack>
-
-      <Separator />
-      <XStack padding="$2" gap="$2" justifyContent="flex-end">
-        <Button size="$2" chromeless icon={X} onPress={removeNode} theme="red">
-          Remove
-        </Button>
-        <Button size="$2" icon={Check} theme="blue" onPress={endEdit}>
-          Done
-        </Button>
-      </XStack>
     </YStack>
   )
 }
