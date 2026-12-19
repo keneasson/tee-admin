@@ -21,7 +21,7 @@ import {
 import type { PanelProps } from './types'
 import { LookupList, searchDirectoryPeople, useLookup } from './lookup-list'
 
-export function PersonPanel({ block, onChange, words, onReplaceWords }: PanelProps<PersonBlock>) {
+export function PersonPanel({ block, onChange, words, onReplaceWords, onClose }: PanelProps<PersonBlock>) {
   const { results, searching, settled } = useLookup(words, searchDirectoryPeople)
   const rows = useMemo(() => (settled ? buildPersonRows(words, results) : []), [settled, words, results])
   const linked = !!linkedPerson(block)
@@ -36,6 +36,7 @@ export function PersonPanel({ block, onChange, words, onReplaceWords }: PanelPro
         onLink={(row, mode) => {
           if (row.source === 'typed') {
             onChange(keepPersonAsTyped(block, row.payload as string, words))
+            onClose()
             return
           }
           const result = linkDirectoryPerson(block, row.payload as PersonSuggestion, mode, words)
@@ -44,6 +45,8 @@ export function PersonPanel({ block, onChange, words, onReplaceWords }: PanelPro
           // must come last to be the one that sticks (it carries the new words).
           if (result.replaceWords !== undefined) onReplaceWords(result.replaceWords)
           onChange(result.block)
+          // Picking is the decision: close, so the post shows the linked tag.
+          onClose()
         }}
       />
     </YStack>

@@ -38,7 +38,7 @@ export interface PlacePanelProps extends PanelProps<LocationBlock> {
   role?: PlaceRole
 }
 
-export function PlacePanel({ block, onChange, words, onReplaceWords, role = 'venue' }: PlacePanelProps) {
+export function PlacePanel({ block, onChange, words, onReplaceWords, onClose, role = 'venue' }: PlacePanelProps) {
   const query = words
   const directory = useLookup(query, searchDirectoryPlaces)
   // Google is only asked once the directory has answered with nothing.
@@ -70,6 +70,7 @@ export function PlacePanel({ block, onChange, words, onReplaceWords, role = 'ven
         onLink={(row, mode) => {
           if (row.source === 'typed') {
             onChange(keepPlaceAsTyped(block, words))
+            onClose()
             return
           }
           const result =
@@ -81,6 +82,8 @@ export function PlacePanel({ block, onChange, words, onReplaceWords, role = 'ven
           // must come last to be the one that sticks (it carries the new words).
           if (result.replaceWords !== undefined) onReplaceWords(result.replaceWords)
           onChange(result.block)
+          // Picking is the decision: close, so the post shows the linked tag.
+          onClose()
         }}
       />
     </YStack>
