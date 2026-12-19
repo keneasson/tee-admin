@@ -52,6 +52,8 @@ describe('no hard-coded table names in app code', () => {
     // Standalone one-off script / optimisation preset that name production tables on purpose.
     rel === 'packages/app/provider/dynamodb/setup-test-schedule.mjs' ||
     rel === 'packages/app/services/dynamodb-optimization.ts' ||
+    // 'tee-admin' there is an HKDF salt for token encryption, not a table name.
+    rel === 'apps/next/utils/announcements/drive-secrets.ts' ||
     rel.startsWith('apps/next/tests/') ||
     rel.startsWith('apps/next/scripts/') ||
     rel.startsWith('apps/next/e2e/') ||
