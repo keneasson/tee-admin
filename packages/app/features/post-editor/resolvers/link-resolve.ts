@@ -22,7 +22,12 @@ export function looksLikeUrl(s: string): boolean {
 export function normalizeUrl(s: string): string {
   const t = (s ?? '').trim()
   if (!t) return ''
-  if (/^(https?:\/\/|mailto:)/i.test(t)) return t
+  // A scheme the author typed stands: web, email, phone call, text message.
+  if (/^(https?:\/\/|mailto:|tel:|sms:)/i.test(t)) return t
+  // A bare email address (a CYC, an office) becomes a mail link.
+  if (/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(t)) return `mailto:${t}`
+  // A bare phone number becomes a call link (a phone offers Call / Text).
+  if (/^\+?[\d\s().-]{7,}$/.test(t) && (t.match(/\d/g) ?? []).length >= 7) return `tel:${t.replace(/[\s().-]/g, '')}`
   return `https://${t}`
 }
 
@@ -34,7 +39,7 @@ export function normalizeUrl(s: string): string {
 export function trimUrlForDisplay(s: string): string {
   return (s ?? '')
     .trim()
-    .replace(/^(https?:\/\/|mailto:)/i, '')
+    .replace(/^(https?:\/\/|mailto:|tel:|sms:)/i, '')
     .replace(/^www\./i, '')
     .replace(/\/+$/, '')
 }
