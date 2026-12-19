@@ -31,6 +31,14 @@ import type { Block } from '@my/app/types/post'
 import { POST_BLOCK_TYPE, type SerializedPostBlockNode } from '@my/app/features/post-editor/doc-serialization'
 import { BlockWidget } from './block-widget'
 
+/** Float a placed image to the left/right of the prose that follows it. */
+function applyImageLayout(el: HTMLElement, block: Block): void {
+  const side = block.kind === 'flyer' && (block.layout === 'left' || block.layout === 'right') ? block.layout : null
+  el.style.float = side ?? ''
+  el.style.width = side ? '42%' : ''
+  el.style.margin = side === 'left' ? '4px 16px 8px 0' : side === 'right' ? '4px 0 8px 16px' : ''
+}
+
 export class PostBlockNode extends DecoratorNode<ReactNode> {
   __block: Block
   __inline: boolean
@@ -85,10 +93,15 @@ export class PostBlockNode extends DecoratorNode<ReactNode> {
     // would force a break and re-create the stacking this exists to avoid.
     const el = document.createElement(this.__inline ? 'span' : 'div')
     el.className = this.__inline ? 'post-block-node post-block-node--inline' : 'post-block-node'
+    applyImageLayout(el, this.__block)
     return el
   }
 
-  updateDOM(): false {
+  updateDOM(prev: PostBlockNode, dom: HTMLElement): false {
+    // A placed image floats left/right so the prose after it flows beside it —
+    // the same thing the published page and the email do. Changing the layout
+    // only restyles the wrapper; the decorator inside re-renders by itself.
+    if (prev.__block !== this.__block) applyImageLayout(dom, this.__block)
     return false
   }
 

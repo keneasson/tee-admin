@@ -92,6 +92,13 @@ export function normalizePost(post: Post): Post {
   cleaned.occasion = Array.isArray(cleaned.occasion) ? cleaned.occasion : []
   cleaned.lifecycle = cleaned.lifecycle ? dropNulls(cleaned.lifecycle) : {}
   cleaned.blocks = Array.isArray(cleaned.blocks) ? cleaned.blocks.map(normalizeBlock) : []
+  if (Array.isArray(cleaned.attachments)) {
+    cleaned.attachments = cleaned.attachments
+      .filter((a) => a && typeof a === 'object')
+      .map((a) => dropNulls(a as unknown as Record<string, unknown>) as unknown as typeof a)
+  } else {
+    delete cleaned.attachments
+  }
 
   return cleaned
 }

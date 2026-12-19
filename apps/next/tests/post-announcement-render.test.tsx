@@ -111,3 +111,33 @@ describe('post announcement — render (occasion-agnostic)', () => {
     expect(text).toContain('Smith')
   })
 })
+
+describe('post announcement — placed image with a layout', () => {
+  it('wraps the prose beside a left image using the stacking two-half pattern', async () => {
+    const post = funeralPost({
+      occasion: ['general'],
+      attachments: [] as any,
+      blocks: [
+        {
+          id: 'f1',
+          kind: 'flyer',
+          layout: 'left',
+          document: {
+            id: 'd1',
+            fileName: 'x.jpg',
+            originalName: 'x.jpg',
+            fileUrl: 'https://example.com/x-original.jpg',
+            emailUrl: 'https://example.com/x-email.jpg',
+            mimeType: 'image/jpeg',
+          } as any,
+        },
+        { id: 't1', kind: 'text', body: 'Prose next to the picture.', containsPii: false },
+      ],
+    })
+    const html = await render(createElement(PostAnnouncement as any, { post, subject: 'S' }))
+    expect(html).toContain('deviceWidth')
+    expect(html).toContain('x-email.jpg')
+    expect(html).toContain('Prose next to the picture.')
+  })
+})
+

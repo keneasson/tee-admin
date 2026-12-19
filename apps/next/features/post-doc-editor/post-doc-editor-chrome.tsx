@@ -12,19 +12,24 @@
 
 import { PostDocChrome, type PostDocChromeProps } from '@my/ui'
 import { PostDocEditor } from './post-doc-editor'
+import { AttachmentsFooter } from './attachments-footer'
 
-export type PostDocEditorChromeProps = Omit<PostDocChromeProps, 'renderCanvas'>
+export type PostDocEditorChromeProps = Omit<PostDocChromeProps, 'renderCanvas' | 'renderAttachments'>
 
 export function PostDocEditorChrome(props: PostDocEditorChromeProps) {
   return (
     <PostDocChrome
       {...props}
-      renderCanvas={({ canvasKey, initialBlocks, onBlocksChange }) => (
+      renderCanvas={({ canvasKey, initialBlocks, onBlocksChange, onAttachmentUploaded }) => (
         <PostDocEditor
           key={canvasKey}
           initialBlocks={initialBlocks}
           onBlocksChange={onBlocksChange}
+          onAttachmentUploaded={onAttachmentUploaded}
         />
+      )}
+      renderAttachments={({ attachments, onAdd, onRemove }) => (
+        <AttachmentsFooter attachments={attachments} onAdd={onAdd} onRemove={onRemove} />
       )}
     />
   )

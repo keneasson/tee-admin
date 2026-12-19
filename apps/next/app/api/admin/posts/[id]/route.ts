@@ -71,6 +71,7 @@ export async function PUT(
     if (body.sharingScope !== undefined) patch.sharingScope = body.sharingScope
     if (body.lifecycle !== undefined) patch.lifecycle = body.lifecycle
     if (body.blocks !== undefined) patch.blocks = body.blocks
+    if (body.attachments !== undefined) patch.attachments = body.attachments
     if (body.status !== undefined) patch.status = body.status
 
     const post = await postRepository.updatePost(id, patch)

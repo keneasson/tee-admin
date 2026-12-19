@@ -47,6 +47,7 @@ import {
   Trash2,
   X,
 } from '@tamagui/lucide-icons'
+import type { DocumentAttachment } from '@my/app/types/events'
 import type { Block, OccasionTag, Post, Visibility } from '@my/app/types/post'
 // Deep import, NOT the '@my/app/features/post-editor' barrel: that barrel also
 // exports the screens, which import '@my/ui' — going through it would make
@@ -73,6 +74,17 @@ export interface PostDocCanvasProps {
   canvasKey: number
   initialBlocks: Block[]
   onBlocksChange: (blocks: Block[]) => void
+  /** A file uploaded from inside the canvas; the chrome records it as an attachment. */
+  onAttachmentUploaded: (doc: DocumentAttachment) => void
+}
+
+/** What the chrome hands the attachments footer (the uploader beneath the document). */
+export interface PostAttachmentsProps {
+  attachments: DocumentAttachment[]
+  /** Record a freshly uploaded file as an attachment. */
+  onAdd: (doc: DocumentAttachment) => void
+  /** Drop an attachment from the list (the file itself stays in storage). */
+  onRemove: (id: string) => void
 }
 
 export interface PostDocChromeProps {
@@ -86,6 +98,8 @@ export interface PostDocChromeProps {
    * THE cross-platform seam: everything else in this file is shared.
    */
   renderCanvas: (props: PostDocCanvasProps) => ReactNode
+  /** The uploader / Attachments list at the bottom of every post (web supplies it). */
+  renderAttachments?: (props: PostAttachmentsProps) => ReactNode
   /** Explicit save (the disk icon). Autosave still runs; this is the deliberate one. */
   onSave?: (post: Post) => void
   /** Autosave state text, e.g. "All changes saved". Rendered quietly in the bar. */
@@ -104,6 +118,7 @@ export function PostDocChrome({
   seriesPosts,
   onSeriesPostPress,
   renderCanvas,
+  renderAttachments,
   onSave,
   saveLabel,
   saveIsError,
@@ -129,15 +144,47 @@ export function PostDocChrome({
 
   const availableOccasions = OCCASION_OPTIONS.filter((o) => !value.occasion.includes(o.value))
 
+  // The latest post, kept current even between renders: an upload finishing
+  // while the author types (or an editor change right after one) must build on
+  // the newest post, never on a stale closure that would drop an attachment.
+  const valueRef = useRef(value)
+  valueRef.current = value
+  const emit = useCallback(
+    (next: Post) => {
+      valueRef.current = next
+      onChange(next)
+    },
+    [onChange]
+  )
+
   // ---- Chrome field patches (never touch the block canvas) -----------------
   const patch = (partial: Partial<Post>) => onChange({ ...value, ...partial })
+
+  // ---- Attachments: every upload is kept here, whether or not it is placed --
+  const addAttachment = useCallback(
+    (doc: DocumentAttachment) => {
+      const current = valueRef.current
+      const existing = current.attachments ?? []
+      if (existing.some((a) => a.id === doc.id)) return
+      emit({ ...current, attachments: [...existing, doc] })
+    },
+    [emit]
+  )
+  const removeAttachment = useCallback(
+    (id: string) => {
+      const current = valueRef.current
+      emit({ ...current, attachments: (current.attachments ?? []).filter((a) => a.id !== id) })
+    },
+    [emit]
+  )
 
   // ---- Block canvas → persisted blocks (PII-gated) -------------------------
   const handleBlocksChange = useCallback(
     (editorBlocks: Block[]) => {
-      onChange({ ...value, blocks: gatePiiProse(editorBlocks, value.occasion, makePublic) })
+      const current = valueRef.current
+      emit({ ...current, blocks: gatePiiProse(editorBlocks, current.occasion, makePublic) })
     },
-    [value, makePublic, onChange]
+    [makePublic, emit]
   )
 
   // Keep the latest editor output so toggling make-public can re-gate in place
@@ -459,7 +506,21 @@ export function PostDocChrome({
       ) : null}
 
       {/* ---- The document ------------------------------------------------- */}
-      {renderCanvas({ canvasKey: editorKey, initialBlocks, onBlocksChange })}
+      {renderCanvas({
+        canvasKey: editorKey,
+        initialBlocks,
+        onBlocksChange,
+        onAttachmentUploaded: addAttachment,
+      })}
+
+      {/* ---- Attachments: the uploader at the bottom of every post ---------- */}
+      {renderAttachments
+        ? renderAttachments({
+            attachments: value.attachments ?? [],
+            onAdd: addAttachment,
+            onRemove: removeAttachment,
+          })
+        : null}
     </YStack>
   )
 }

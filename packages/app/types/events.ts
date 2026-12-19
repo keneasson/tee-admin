@@ -33,6 +33,10 @@ export interface DocumentAttachment {
   description?: string
   editable?: boolean // For Google Docs: whether the title can be edited in the UI
   thumbnailUrl?: string // For PDFs: server-generated JPEG preview of page 1 (best-effort)
+  /** For images: ~1200px-wide resized copy for the web page (best-effort; absent => use fileUrl). */
+  previewUrl?: string
+  /** For images: ~600px-wide resized copy for email (best-effort; absent => use fileUrl). */
+  emailUrl?: string
 }
 
 /**

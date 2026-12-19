@@ -57,6 +57,7 @@ export interface CreatePostInput {
   sharingScope: Post['sharingScope']
   lifecycle?: Post['lifecycle']
   blocks?: Post['blocks']
+  attachments?: Post['attachments']
   status?: Post['status']
   seriesId?: Post['seriesId']
 }
@@ -72,6 +73,7 @@ export type UpdatePostInput = Partial<
     | 'sharingScope'
     | 'lifecycle'
     | 'blocks'
+    | 'attachments'
     | 'status'
     | 'seriesId'
   >
@@ -190,6 +192,7 @@ export class PostRepository extends BaseRepository<PostRecord> {
       sharingScope: input.sharingScope,
       lifecycle: input.lifecycle ?? {},
       blocks: storeReferences(input.blocks ?? []),
+      ...(input.attachments ? { attachments: input.attachments } : {}),
       createdAt: now,
       updatedAt: now,
       status: input.status ?? 'draft',
@@ -418,6 +421,7 @@ export class PostRepository extends BaseRepository<PostRecord> {
       sharingScope: source.sharingScope,
       lifecycle: { ...source.lifecycle },
       blocks,
+      attachments: source.attachments,
       status: 'draft',
       seriesId,
     })
