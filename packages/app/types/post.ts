@@ -194,6 +194,12 @@ export interface LocationBlock extends BlockBase {
    * ecclesia's current location and offices for the viewer.
    */
   ecclesiaId?: string
+  /**
+   * pii:'none' — a Google Places `place_id`, set when the author linked their
+   * words to a Google result. ONLY the id is kept (never Google's formatted
+   * address text); the author's own words stay in `text`.
+   */
+  placeId?: string
   label?: string // e.g. 'Service', 'Visitation', 'Ceremony', 'Reception'
   venueName?: string // pii:'none'
   city?: string // pii:'none' (coarse — safe floor)
