@@ -41,6 +41,12 @@ import {
   flattenMarkers,
 } from '@my/app/features/post-editor/inline-markers'
 import { getPlatformDisplayName } from '@my/app/types/events'
+import {
+  formatFileSize,
+  layoutItems,
+  pageImageUrl,
+  unplacedAttachments,
+} from '@my/app/utils/post-attachments'
 import { MarkdownLiteText } from '../markdown-lite-text'
 import { ExtLink } from '../ext-link'
 import { WithheldBanner, WithheldInline } from '../privacy/withheld-notice'
@@ -323,13 +329,18 @@ function TimeBlockView({ block }: { block: TimeBlock }) {
   )
 }
 
-function FlyerBlockView({ block }: { block: FlyerBlock }) {
+function FlyerBlockView({ block, wrapped }: { block: FlyerBlock; wrapped?: boolean }) {
   const { document } = block
   const url = document.fileUrl?.trim()
   if (!url) return null
 
   const title = document.originalName || 'Attachment'
   const isImage = looksLikeImage(url, document.mimeType)
+  // A block with a `layout` was PLACED by the editor: it shows as a bare inline
+  // image (no "Flyer" label), the ~1200px copy on the page, the original one
+  // click away. A block without one is a legacy flyer and renders as it always did.
+  const placed = block.layout !== undefined
+  const shownUrl = isImage ? (placed ? pageImageUrl(document) : url) : document.thumbnailUrl
 
   // Presentation-only controls from the doc-editor's in-canvas handles. Clamp
   // defensively so a bad stored value can't blow out the layout.
@@ -338,7 +349,7 @@ function FlyerBlockView({ block }: { block: FlyerBlock }) {
   const rotated = rotation === 90 || rotation === 270
   const imageProps = {
     width: '100%' as const,
-    height: 320,
+    height: wrapped ? 240 : 320,
     objectFit: 'contain' as const,
     borderRadius: '$3' as const,
     borderWidth: 1,
@@ -348,14 +359,14 @@ function FlyerBlockView({ block }: { block: FlyerBlock }) {
 
   return (
     <YStack gap="$2">
-      <BlockHeader icon={FileImage} label="Flyer" />
-      {isImage ? (
-        <YStack width={`${widthPct}%`} maxWidth={480} paddingVertical={rotated ? '$5' : 0}>
-          <Image source={{ uri: url }} {...imageProps} />
-        </YStack>
-      ) : document.thumbnailUrl ? (
-        <YStack width={`${widthPct}%`} maxWidth={480} paddingVertical={rotated ? '$5' : 0}>
-          <Image source={{ uri: document.thumbnailUrl }} {...imageProps} />
+      {placed ? null : <BlockHeader icon={FileImage} label="Flyer" />}
+      {shownUrl ? (
+        <YStack
+          width={wrapped ? '100%' : `${widthPct}%`}
+          maxWidth={480}
+          paddingVertical={rotated ? '$5' : 0}
+        >
+          <Image source={{ uri: shownUrl }} alt={document.description || title} {...imageProps} />
         </YStack>
       ) : null}
       {document.description ? (
@@ -364,6 +375,66 @@ function FlyerBlockView({ block }: { block: FlyerBlock }) {
         </Text>
       ) : null}
       <ExtLink href={url}>{isImage ? `View ${title}` : `Open ${title}`}</ExtLink>
+    </YStack>
+  )
+}
+
+/**
+ * An image with the prose that follows it wrapped beside it. CSS float on the
+ * web (the paragraph text flows around the picture and under it); on a phone
+ * the float is dropped and the picture stacks above the text.
+ */
+function WrappedImageView({
+  flyer,
+  text,
+  side,
+  blocks,
+  onSignIn,
+}: {
+  flyer: FlyerBlock
+  text: TextBlock
+  side: 'left' | 'right'
+  blocks: Block[]
+  onSignIn?: () => void
+}) {
+  return (
+    <YStack display={'block' as any} overflow="hidden">
+      <YStack
+        float={side}
+        width="42%"
+        marginRight={side === 'left' ? '$4' : 0}
+        marginLeft={side === 'right' ? '$4' : 0}
+        marginBottom="$2"
+        $xs={{ float: 'none', width: '100%', marginRight: 0, marginLeft: 0 }}
+      >
+        <FlyerBlockView block={flyer} wrapped />
+      </YStack>
+      <BlockView block={text} blocks={blocks} onSignIn={onSignIn} />
+    </YStack>
+  )
+}
+
+/** Attachments no flyer places: the reader's footer, full-size download links. */
+function AttachmentsFooter({ post }: { post: Post }) {
+  const files = unplacedAttachments(post)
+  if (files.length === 0) return null
+  return (
+    <YStack gap="$2">
+      <Separator />
+      <BlockHeader icon={FileImage} label="Attachments" />
+      {files.map((file) => {
+        const size = formatFileSize(file.fileSize)
+        return (
+          <XStack key={file.id} gap="$2" alignItems="center" flexWrap="wrap">
+            <ExtLink href={file.fileUrl}>{file.originalName || 'Attachment'}</ExtLink>
+            {size ? (
+              <Text fontSize="$2" color="$color10">
+                {size}
+              </Text>
+            ) : null}
+          </XStack>
+        )
+      })}
     </YStack>
   )
 }
@@ -545,13 +616,27 @@ export function PostView({ post, onSignIn }: PostViewProps) {
         <Text color="$color10">This post has no content to display.</Text>
       ) : (
         <YStack gap="$4">
-          {standaloneBlocks.map((block) => (
-            <Card key={block.id} bordered padding="$4">
-              <BlockView block={block} blocks={post.blocks} onSignIn={onSignIn} />
-            </Card>
-          ))}
+          {layoutItems(standaloneBlocks).map((item) =>
+            item.type === 'wrapped' ? (
+              <Card key={item.flyer.id} bordered padding="$4">
+                <WrappedImageView
+                  flyer={item.flyer}
+                  text={item.text}
+                  side={item.side}
+                  blocks={post.blocks}
+                  onSignIn={onSignIn}
+                />
+              </Card>
+            ) : (
+              <Card key={item.block.id} bordered padding="$4">
+                <BlockView block={item.block} blocks={post.blocks} onSignIn={onSignIn} />
+              </Card>
+            )
+          )}
         </YStack>
       )}
+
+      <AttachmentsFooter post={post} />
     </YStack>
   )
 }

@@ -136,3 +136,75 @@ describe('PostEmailView — block coverage', () => {
     expect(html).toContain('https://example.com/more')
   })
 })
+
+describe('PostEmailView — placed images and layouts', () => {
+  const doc = (id: string, extra: Record<string, unknown> = {}) =>
+    ({
+      id,
+      fileName: `${id}.jpg`,
+      originalName: `${id}.jpg`,
+      fileUrl: `https://example.com/${id}-original.jpg`,
+      emailUrl: `https://example.com/${id}-email.jpg`,
+      fileSize: 4096,
+      mimeType: 'image/jpeg',
+      ...extra,
+    }) as any
+  const withBlocks = (blocks: any[], attachments?: any[]): Post => ({
+    ...post,
+    summary: undefined,
+    blocks,
+    attachments,
+  })
+  const prose = { id: 't1', kind: 'text', body: 'Words beside the picture', containsPii: false }
+
+  it('uses the ~600px email copy for display and links the original', async () => {
+    const html = await render(
+      <PostEmailView post={withBlocks([{ id: 'f', kind: 'flyer', layout: 'none', document: doc('pic') }])} />
+    )
+    expect(html).toContain('pic-email.jpg')
+    expect(html).toContain('href="https://example.com/pic-original.jpg"')
+  })
+
+  it('left layout: two stacking halves, image first', async () => {
+    const html = await render(
+      <PostEmailView post={withBlocks([{ id: 'f', kind: 'flyer', layout: 'left', document: doc('pic') }, prose])} />
+    )
+    expect((html.match(/class="deviceWidth"/g) ?? []).length).toBe(2)
+    expect(html.indexOf('<img')).toBeLessThan(html.indexOf('Words beside the picture'))
+  })
+
+  it('right layout: text half first, image second', async () => {
+    const html = await render(
+      <PostEmailView post={withBlocks([{ id: 'f', kind: 'flyer', layout: 'right', document: doc('pic') }, prose])} />
+    )
+    expect(html.indexOf('Words beside the picture')).toBeLessThan(html.indexOf('<img'))
+  })
+
+  it('plain-text rendering keeps the words and the image link', async () => {
+    const text = await render(
+      <PostEmailView post={withBlocks([{ id: 'f', kind: 'flyer', layout: 'right', document: doc('pic') }, prose])} />,
+      { plainText: true }
+    )
+    expect(text).toContain('Words beside the picture')
+  })
+
+  it('no layout (legacy flyer) and no-wrap images are plain inline blocks', async () => {
+    for (const layout of [undefined, 'none'] as const) {
+      const html = await render(
+        <PostEmailView post={withBlocks([{ id: 'f', kind: 'flyer', layout, document: doc('pic') }, prose])} />
+      )
+      expect(html).not.toContain('class="deviceWidth"')
+      expect(html).toContain('pic-email.jpg')
+    }
+  })
+
+  it('an attachment that was never placed is NOT shown inline, only listed as a link', async () => {
+    const html = await render(
+      <PostEmailView post={withBlocks([prose], [doc('flyerpdf', { mimeType: 'application/pdf', fileUrl: 'https://example.com/full.pdf', originalName: 'Full details.pdf' })])} />
+    )
+    expect(html).not.toContain('<img')
+    expect(html).toContain('Attachments')
+    expect(html).toContain('https://example.com/full.pdf')
+  })
+})
+

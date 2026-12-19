@@ -220,3 +220,19 @@ describe('armed-tool insert (pure state transition of ArmedToolPlugin)', () => {
     expect(atStart[0].type).toBe(POST_BLOCK_TYPE)
   })
 })
+
+describe('flyer layout survives the doc round-trip', () => {
+  it.each(['none', 'left', 'right'] as const)('keeps layout %s and the document', (layout) => {
+    const flyer: FlyerBlock = {
+      ...(makeToolBlock('flyer') as FlyerBlock),
+      layout,
+      document: { ...(makeToolBlock('flyer') as FlyerBlock).document, id: 'att-1', previewUrl: 'https://e/p.jpg' },
+    }
+    const back = docToBlocks(blocksToDocState([text('t', 'before'), flyer, text('t2', 'after')]))
+    const out = back.find((b) => b.kind === 'flyer') as FlyerBlock
+    expect(out.layout).toBe(layout)
+    expect(out.document.id).toBe('att-1')
+    expect(out.document.previewUrl).toBe('https://e/p.jpg')
+  })
+})
+

@@ -28,12 +28,14 @@ import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin'
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary'
 import { HeadingNode } from '@lexical/rich-text'
 import type { EditorState } from 'lexical'
+import type { DocumentAttachment } from '@my/app/types/events'
 import type { Block } from '@my/app/types/post'
 import { PostBlockNode } from './post-block-node'
 import { ArmedToolPlugin } from './armed-tool-plugin'
 import { ImagePasteDropPlugin } from './image-insert'
 import { FloatingToolbar } from './floating-toolbar'
 import { EditSessionProvider } from './edit-session'
+import { AttachmentsContext } from './attachments-context'
 import { blocksToDocState, docToBlocks } from '@my/app/features/post-editor/doc-serialization'
 import { type ToolKind } from '@my/app/features/post-editor/tool-blocks'
 
@@ -42,6 +44,8 @@ export interface PostDocEditorProps {
   initialBlocks?: Block[]
   /** Emits the ordered blocks derived from the document on every edit. */
   onBlocksChange?: (blocks: Block[]) => void
+  /** A file uploaded from inside the canvas — the host keeps it as an attachment. */
+  onAttachmentUploaded?: (doc: DocumentAttachment) => void
 }
 
 const EDITOR_THEME = {
@@ -50,7 +54,15 @@ const EDITOR_THEME = {
   text: { bold: 'pde-bold', italic: 'pde-italic' },
 }
 
-export function PostDocEditor({ initialBlocks = [], onBlocksChange }: PostDocEditorProps) {
+export function PostDocEditor({
+  initialBlocks = [],
+  onBlocksChange,
+  onAttachmentUploaded,
+}: PostDocEditorProps) {
+  const attachmentsValue = useMemo(
+    () => ({ registerAttachment: (doc: DocumentAttachment) => onAttachmentUploaded?.(doc) }),
+    [onAttachmentUploaded]
+  )
   const [armed, setArmed] = useState<ToolKind | null>(null)
 
   // Seed the editor state ONCE from the initial blocks (Lexical owns it after);
@@ -85,6 +97,7 @@ export function PostDocEditor({ initialBlocks = [], onBlocksChange }: PostDocEdi
 
   return (
     <LexicalComposer initialConfig={initialConfig}>
+      <AttachmentsContext.Provider value={attachmentsValue}>
       <EditSessionProvider>
       <div style={{ position: 'relative' }}>
         <RichTextPlugin
@@ -126,6 +139,7 @@ export function PostDocEditor({ initialBlocks = [], onBlocksChange }: PostDocEdi
       </div>
       <FloatingToolbar armed={armed} onArm={setArmed} />
       </EditSessionProvider>
+      </AttachmentsContext.Provider>
     </LexicalComposer>
   )
 }

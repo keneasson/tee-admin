@@ -288,7 +288,15 @@ export interface FlyerBlock extends BlockBase {
    */
   displayWidth?: number // percent of the content column, 10–100 (default 100)
   rotation?: number // degrees clockwise, one of 0 | 90 | 180 | 270 (default 0)
+  /**
+   * pii:'none' — how the placed image sits with the prose that follows it:
+   * `'none'` (own line, default), `'left'` (image left, text beside it) or
+   * `'right'`. Absent ⇒ `'none'`.
+   */
+  layout?: ImageLayout
 }
+
+export type ImageLayout = 'none' | 'left' | 'right'
 
 /**
  * Who to contact about a registration — a PERSON, not a bare address, so there
@@ -383,6 +391,17 @@ export interface Post {
   lifecycle: PostLifecycle
 
   blocks: Block[] // where all content (and all PII) lives
+  /**
+   * Every file uploaded to this post (images and PDFs), ALWAYS kept here even
+   * after an image is placed inline — the safety copy if the inline one is
+   * deleted by accident, and the "full details" download for a PDF flyer. An
+   * image shows in the document ONLY where a FlyerBlock places it (matched by
+   * `document.id`); an attachment never placed is offered in the Attachments
+   * footer. PII: an attachment can carry PII in its pixels, so under a
+   * PII-bearing occasion `redactPost` withholds the list from anyone who may not
+   * reveal PII (see `redactAttachments`).
+   */
+  attachments?: DocumentAttachment[]
   /**
    * Set ONLY by `redactPost` (never stored): what was removed for this viewer —
    * scrubbed fields and whole blocks above their reach. The view MUST tell the
