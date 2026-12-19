@@ -50,9 +50,15 @@ export function FlyerCanvas({
 
   const { document: doc } = block
   const url = doc.fileUrl?.trim()
-  const previewUrl = url && looksLikeImage(url, doc.mimeType) ? url : doc.thumbnailUrl?.trim()
+  const previewUrl =
+    url && looksLikeImage(url, doc.mimeType)
+      ? doc.previewUrl?.trim() || url
+      : doc.thumbnailUrl?.trim()
+  // A left/right image floats beside the prose (its wrapper sets the width), so
+  // it fills that wrapper instead of sizing itself.
+  const floated = block.layout === 'left' || block.layout === 'right'
 
-  const widthPct = Math.min(MAX_PCT, Math.max(MIN_PCT, block.displayWidth ?? 100))
+  const widthPct = floated ? 100 : Math.min(MAX_PCT, Math.max(MIN_PCT, block.displayWidth ?? 100))
   const rotation = (((block.rotation ?? 0) % 360) + 360) % 360
 
   // Drag a corner handle → resize width as a % of the content column. `side`
@@ -119,7 +125,7 @@ export function FlyerCanvas({
         style={{
           position: 'relative',
           width: `${widthPct}%`,
-          maxWidth: 480,
+          maxWidth: floated ? undefined : 480,
           cursor: selected ? 'default' : 'pointer',
         }}
       >

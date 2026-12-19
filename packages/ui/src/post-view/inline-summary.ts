@@ -15,6 +15,7 @@
  */
 
 import type { Block } from '@my/app/types/post'
+import { trimUrlForDisplay } from '@my/app/features/post-editor/resolvers/link-resolve'
 import { formatPersonName, formatTimeBlock, personRoleLabel } from './post-view-format'
 
 export function inlineSummary(block: Block): string {
@@ -43,7 +44,7 @@ export function inlineSummary(block: Block): string {
       )
     }
     case 'link':
-      return block.label || block.url || ''
+      return block.label || trimUrlForDisplay(block.url ?? '')
     case 'text':
       return block.body ?? ''
     case 'registration':

@@ -3,6 +3,7 @@ import { auth } from '../../../../utils/auth'
 import { ROLES } from '@my/app/provider/auth/auth-roles'
 import { getFileStorageService } from '../../../../utils/file-storage'
 import { generatePdfThumbnail } from '../../../../utils/pdf-thumbnail'
+import { resizeImageToJpeg, PREVIEW_WIDTH, EMAIL_WIDTH } from '../../../../utils/image-resize'
 import { randomUUID } from 'crypto'
 
 // PDF rasterization (pdfium WASM init + render + sharp encode) adds a few
@@ -79,6 +80,31 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // For images, store resized copies next to the original: ~1200px for the
+    // page, ~600px for email. Views display the copy and link to the original
+    // for download. Best-effort — any failure falls back to the original.
+    let previewUrl: string | undefined
+    let emailUrl: string | undefined
+    if (file.type.startsWith('image/')) {
+      const base = fileKey.replace(/\.[^/.]+$/, '')
+      const uploadedBy = session.user.id || session.user.email || 'unknown'
+      const store = async (width: number, suffix: string, label: string) => {
+        try {
+          const resized = await resizeImageToJpeg(fileBuffer, file.type, width)
+          if (!resized) return undefined
+          return await fileStorage.upload(resized, `${base}-${suffix}.jpg`, {
+            contentType: 'image/jpeg',
+            metadata: { originalName: `${file.name} (${label})`, uploadedBy },
+          })
+        } catch (resizeError) {
+          console.error(`Image ${label} copy failed (continuing without it):`, resizeError)
+          return undefined
+        }
+      }
+      previewUrl = await store(PREVIEW_WIDTH, 'preview', 'page copy')
+      emailUrl = await store(EMAIL_WIDTH, 'email', 'email copy')
+    }
+
     // Return document attachment object
     const documentAttachment = {
       id: randomUUID(),
@@ -93,6 +119,8 @@ export async function POST(request: NextRequest) {
       description: description || undefined,
       editable: false, // Uploaded files have fixed names
       thumbnailUrl,
+      previewUrl,
+      emailUrl,
     }
 
     return NextResponse.json({

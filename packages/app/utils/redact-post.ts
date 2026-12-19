@@ -36,6 +36,7 @@ import {
   type Viewer,
   type Withheld,
 } from './viewer-pii'
+import { occasionIsPiiBearing } from './occasion-pii'
 import { findMarkers, flattenMarkers, markerFor } from '../features/post-editor/inline-markers'
 
 interface RedactOptions {
@@ -186,6 +187,7 @@ function redactLocation(
   // public: "a location in Cambridge", not "341 This Place, Cambridge".
   if (block.text) out.text = publicPlaceWords(block.text, block.address, shaped.city)
   if (block.ecclesiaRef) out.ecclesiaRef = block.ecclesiaRef
+  if (block.placeId) out.placeId = block.placeId // pii:'none'
   if (block.label) out.label = block.label
   if (shaped.venueName) out.venueName = shaped.venueName
   if (shaped.city) out.city = shaped.city
@@ -312,7 +314,22 @@ export function redactPost(
 
   const blocks: Block[] = []
   const withheld: Withheld = []
+
+  // Attachments (uploaded images / PDFs) can carry PII baked into pixels, which
+  // no field scrub can find. Under a PII-bearing occasion they are withheld from
+  // anyone who may not reveal PII — the same viewers who lose gated prose — and
+  // so is any inline image that PLACES one of them (it is the same file).
+  const gateAttachments =
+    occasionIsPiiBearing(post.occasion) &&
+    (post.attachments?.length ?? 0) > 0 &&
+    !canRevealPii(viewer, channel)
+  const gatedAttachmentIds = new Set(gateAttachments ? post.attachments!.map((a) => a.id) : [])
+
   for (const block of post.blocks) {
+    if (block.kind === 'flyer' && gatedAttachmentIds.has(block.document?.id)) {
+      noteWithheld(withheld, 'members-content')
+      continue
+    }
     const reach = block.visibility ?? post.visibility
     if (!canSee(reach, viewer, channel)) {
       // Only prompt for what signing in would actually reveal — admin-only
@@ -333,6 +350,10 @@ export function redactPost(
   // marker; this makes the DATA correct rather than relying on every reader to
   // be careful.
   const out: Post = { ...post, blocks: dropDanglingMarkers(blocks) }
+  if (gateAttachments) {
+    delete out.attachments
+    noteWithheld(withheld, 'members-content')
+  }
   if (withheld.length > 0) out.withheld = withheld
   return out
 }

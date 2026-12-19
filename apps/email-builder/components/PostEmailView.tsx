@@ -29,6 +29,13 @@ import {
   findMarkers,
   flattenMarkers,
 } from '@my/app/features/post-editor/inline-markers'
+import {
+  emailImageUrl,
+  formatFileSize,
+  layoutItems,
+  unplacedAttachments,
+} from '@my/app/utils/post-attachments'
+import { columnAlignTop } from '../styles'
 import { AutoLinkText } from './AutoLinkText'
 
 /**
@@ -204,22 +211,27 @@ function TimeBlockView({ block }: { block: TimeBlock }) {
   )
 }
 
-function FlyerBlockView({ block }: { block: FlyerBlock }) {
+function FlyerBlockView({ block, bare }: { block: FlyerBlock; bare?: boolean }) {
   const { document } = block
   const url = document.fileUrl?.trim()
   if (!url) return null
 
   const title = document.originalName || 'Attachment'
   const isImage = looksLikeImage(url, document.mimeType)
-  const imageSrc = isImage ? url : document.thumbnailUrl
+  // Show the ~600px email copy when the upload made one; the link goes to the
+  // ORIGINAL so the full-size file is one tap away.
+  const imageSrc = isImage ? emailImageUrl(document) : document.thumbnailUrl
+  // A block with a `layout` was placed by the editor: a bare inline image, no
+  // "Flyer" label. Blocks without one keep their original look.
+  const placed = block.layout !== undefined
 
   return (
-    <Section style={blockSection}>
-      <Text style={blockLabel}>Flyer</Text>
+    <Section style={bare ? { margin: '0' } : blockSection}>
+      {placed ? null : <Text style={blockLabel}>Flyer</Text>}
       {imageSrc ? (
         <Img
           src={imageSrc}
-          alt={title}
+          alt={document.description || title}
           style={{
             width: '100%',
             maxWidth: '480px',
@@ -235,6 +247,70 @@ function FlyerBlockView({ block }: { block: FlyerBlock }) {
           {isImage ? `View ${title}` : `Open ${title}`}
         </Link>
       </Text>
+    </Section>
+  )
+}
+
+/**
+ * Image + the prose after it, side by side — the proven Memorial pattern: two
+ * `align="left"` 49% rows (floated tables) that stack on a phone via
+ * `.deviceWidth`. For a right-hand image the text half comes first. In a
+ * plain-text rendering the halves simply read one after the other, so the text
+ * lands above or below the image.
+ */
+function WrappedImageView({
+  flyer,
+  text,
+  side,
+  blocks,
+}: {
+  flyer: FlyerBlock
+  text: TextBlock
+  side: 'left' | 'right'
+  blocks: Block[]
+}) {
+  const imageHalf = (
+    <Row align="left" width="49%" className="deviceWidth">
+      <Column style={columnAlignTop}>
+        <FlyerBlockView block={flyer} bare />
+      </Column>
+    </Row>
+  )
+  const textHalf = (
+    <Row align="left" width="49%" className="deviceWidth">
+      <Column style={columnAlignTop}>
+        <TextBlockView block={text} blocks={blocks} />
+      </Column>
+    </Row>
+  )
+  return (
+    <Row>
+      <Column>
+        {side === 'left' ? imageHalf : textHalf}
+        {side === 'left' ? textHalf : imageHalf}
+      </Column>
+    </Row>
+  )
+}
+
+/** Uploaded files nobody placed in the post: plain download links. */
+function AttachmentsList({ post }: { post: Post }) {
+  const files = unplacedAttachments(post)
+  if (files.length === 0) return null
+  return (
+    <Section style={blockSection}>
+      <Text style={blockLabel}>Attachments</Text>
+      {files.map((file) => {
+        const size = formatFileSize(file.fileSize)
+        return (
+          <Text key={file.id} style={{ ...subLine, margin: '2px 0 0 0' }}>
+            <Link href={file.fileUrl} style={inlineLink}>
+              {file.originalName || 'Attachment'}
+            </Link>
+            {size ? ` (${size})` : ''}
+          </Text>
+        )
+      })}
     </Section>
   )
 }
@@ -377,10 +453,21 @@ export function PostEmailView({ post }: PostEmailViewProps) {
       {post.blocks.length === 0 ? (
         <Text style={metaLine}>This post has no content to display.</Text>
       ) : (
-        standaloneBlocks(post.blocks).map((block) => (
-          <BlockView key={block.id} block={block} blocks={post.blocks} />
-        ))
+        layoutItems(standaloneBlocks(post.blocks)).map((item) =>
+          item.type === 'wrapped' ? (
+            <WrappedImageView
+              key={item.flyer.id}
+              flyer={item.flyer}
+              text={item.text}
+              side={item.side}
+              blocks={post.blocks}
+            />
+          ) : (
+            <BlockView key={item.block.id} block={item.block} blocks={post.blocks} />
+          )
+        )
       )}
+      <AttachmentsList post={post} />
     </Section>
   )
 }

@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
       sharingScope: body.sharingScope ?? 'own',
       lifecycle: body.lifecycle,
       blocks: body.blocks,
+      attachments: body.attachments,
       status: body.status ?? 'draft',
     })
     return NextResponse.json(post, { status: 201 })
