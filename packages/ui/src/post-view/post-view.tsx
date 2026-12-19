@@ -55,7 +55,7 @@ import { trimUrlForDisplay } from '@my/app/features/post-editor/resolvers/link-r
 import {
   formatDateFacet,
   formatOccasions,
-  formatPersonName,
+  blockPersonName,
   formatTimeBlock,
   locationAddressLines,
   locationMapsHref,
@@ -148,11 +148,11 @@ function PersonBlockView({ block, onSignIn }: { block: PersonBlock; onSignIn?: (
                   free-typed name, and stripped by redaction below member tier. */}
               {person.personId ? (
                 <ExtLink href={`/people/${encodeURIComponent(person.personId)}`}>
-                  {formatPersonName(person)}
+                  {blockPersonName(block, person)}
                 </ExtLink>
               ) : (
                 <Text fontSize="$4" fontWeight="600" color="$color12">
-                  {formatPersonName(person)}
+                  {blockPersonName(block, person)}
                 </Text>
               )}
               {meta ? (

@@ -15,7 +15,7 @@ import { getPlatformDisplayName } from '@my/app/types/events'
 import {
   formatDateFacet,
   formatOccasions,
-  formatPersonName,
+  blockPersonName,
   formatTimeBlock,
   locationAddressLines,
   locationMapsHref,
@@ -112,7 +112,7 @@ function PersonBlockView({ block }: { block: PersonBlock }) {
         const meta = personMetaLine(person)
         return (
           <Section key={person.id} style={{ margin: '0 0 8px 0' }}>
-            <Text style={primaryLine}>{formatPersonName(person)}</Text>
+            <Text style={primaryLine}>{blockPersonName(block, person)}</Text>
             {meta ? <Text style={metaLine}>{meta}</Text> : null}
             {person.contact ? <Text style={subLine}>{person.contact}</Text> : null}
             {person.bio ? (
