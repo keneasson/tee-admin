@@ -45,6 +45,7 @@ import { MarkdownLiteText } from '../markdown-lite-text'
 import { ExtLink } from '../ext-link'
 import { WithheldBanner, WithheldInline } from '../privacy/withheld-notice'
 import { contactDisplayName } from '@my/app/features/post-editor/resolvers/registration-resolve'
+import { trimUrlForDisplay } from '@my/app/features/post-editor/resolvers/link-resolve'
 import {
   formatDateFacet,
   formatOccasions,
@@ -447,7 +448,7 @@ function RegistrationBlockView({
 function LinkBlockView({ block }: { block: LinkBlock }) {
   const url = block.url?.trim()
   if (!url) return null
-  return <ExtLink href={url}>{block.label || url}</ExtLink>
+  return <ExtLink href={url}>{block.label || trimUrlForDisplay(url)}</ExtLink>
 }
 
 /**

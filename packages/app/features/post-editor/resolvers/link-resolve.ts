@@ -25,3 +25,16 @@ export function normalizeUrl(s: string): string {
   if (/^(https?:\/\/|mailto:)/i.test(t)) return t
   return `https://${t}`
 }
+
+/**
+ * A URL as people read it: no scheme, no leading `www.`, no trailing slash
+ * ("https://www.example.com/" → "example.com"). Display only; the stored value
+ * stays the full normalized URL.
+ */
+export function trimUrlForDisplay(s: string): string {
+  return (s ?? '')
+    .trim()
+    .replace(/^(https?:\/\/|mailto:)/i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/+$/, '')
+}
