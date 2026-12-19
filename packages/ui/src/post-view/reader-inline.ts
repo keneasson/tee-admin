@@ -22,6 +22,7 @@ import {
   getTimezoneCityName,
 } from '@my/app/utils/timezone'
 import { inlineSummary } from './inline-summary'
+import { locationMapsHref } from './post-view-format'
 
 /** Square brackets in the words would end the link text early. */
 const linkText = (s: string) => s.replace(/[[\]]/g, '')
@@ -43,6 +44,10 @@ export function readerZoneNote(block: Block, readerZone?: string): string {
   return `${time}${dayPart} ${getTimezoneCityName(readerZone)} time`
 }
 
+function mapsSearch(words: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(words)}`
+}
+
 export function readerInline(block: Block, readerZone?: string): string {
   const words = inlineSummary(block)
   switch (block.kind) {
@@ -55,6 +60,11 @@ export function readerInline(block: Block, readerZone?: string): string {
       let out = words
       if (words && block.mode === 'ecclesia' && block.ecclesiaRef) {
         out = `[${linkText(words)}](/directory/ecclesias/${encodeURIComponent(block.ecclesiaRef)})`
+      } else if (words) {
+        // Any other place: the words are a map pin. The address fields (already
+        // redacted for this reader) make the query; with none, the words do.
+        const href = locationMapsHref(block) ?? mapsSearch(words)
+        out = `[${linkText(words)}](${href.replace(/\(/g, '%28').replace(/\)/g, '%29')})`
       }
       if (block.onlineMeeting?.link) out += ` ([join online](${block.onlineMeeting.link}))`
       else if (block.onlineWithheld) out += ' (also online, for members)'

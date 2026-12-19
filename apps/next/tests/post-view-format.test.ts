@@ -3,9 +3,9 @@ import {
   personRoleLabel,
   formatPersonName,
   blockPersonName,
+  locationMapsHref,
   personMetaLine,
   locationAddressLines,
-  locationMapsHref,
   formatTimeBlock,
   formatDateFacet,
   looksLikeImage,
@@ -265,5 +265,13 @@ describe('blockPersonName', () => {
   it('falls back to the formatted name with no words, or with several people', () => {
     expect(blockPersonName({ people: [person] }, person)).toBe('Alex Example')
     expect(blockPersonName({ text: 'both', people: [person, { id: 'p2', firstName: 'Sam' }] }, person)).toBe('Alex Example')
+  })
+})
+
+describe('place words link to a map', () => {
+  it('uses place id and address when known', () => {
+    const href = locationMapsHref({ id: 'l1', kind: 'location', venueName: 'Example Hall', placeId: 'abc123' } as any)
+    expect(href).toContain('query=Example%20Hall')
+    expect(href).toContain('query_place_id=abc123')
   })
 })

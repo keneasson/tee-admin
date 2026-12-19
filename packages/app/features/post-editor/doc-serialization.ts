@@ -70,7 +70,12 @@ export interface SerializedTextNode {
 }
 
 /** A paragraph's children: text runs, plus inline `post-block` decorators. */
-export type SerializedInlineChild = SerializedTextNode | SerializedPostBlockNode
+export interface SerializedLineBreakNode {
+  type: 'linebreak'
+  version: 1
+}
+
+export type SerializedInlineChild = SerializedTextNode | SerializedPostBlockNode | SerializedLineBreakNode
 
 export interface SerializedParagraphNode {
   type: typeof PARAGRAPH_TYPE
@@ -139,6 +144,8 @@ function renderInline(children: unknown, collected?: Block[]): string {
   if (!Array.isArray(children)) return ''
   return children
     .map((n) => {
+      // A soft line break (Shift+Enter, or a pasted signature) keeps its place.
+      if (n && (n as { type?: string }).type === 'linebreak') return '\n'
       const node = n as SerializedPostBlockNode
       if (node && node.type === POST_BLOCK_TYPE && node.block) {
         collected?.push(node.block)
@@ -215,7 +222,14 @@ function textBlockToNodes(
     if (h && !chunk.includes('\n')) {
       nodes.push(headingNode(h[1].length, parseInline(h[2])))
     } else {
-      nodes.push(paragraphNode(inlineChildren(chunk.replace(/\n+/g, ' '), inlineById, consumed)))
+      // A single newline inside a paragraph is a line break, not a space:
+      // "Love in Christ," / name / group stay on their own lines.
+      const children: SerializedInlineChild[] = []
+      chunk.split('\n').forEach((line, i) => {
+        if (i > 0) children.push({ type: 'linebreak', version: 1 })
+        children.push(...inlineChildren(line, inlineById, consumed))
+      })
+      nodes.push(paragraphNode(children))
     }
   }
   if (nodes.length === 0) nodes.push(paragraphNode([textNode('', 0)]))

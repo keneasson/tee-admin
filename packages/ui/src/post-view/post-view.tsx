@@ -583,10 +583,13 @@ export function PostView({ post, onSignIn }: PostViewProps) {
   const standaloneBlocks = post.blocks.filter((b) => !placedInProse.has(b.id))
 
   return (
-    <YStack gap="$4" maxWidth={720} width="100%">
+    <YStack gap="$4" maxWidth={720} width="100%" paddingBottom="$8">
       {/* Never hide silently (#252): say what was held back + how to see it. */}
       <WithheldBanner withheld={post.withheld} onSignIn={onSignIn} />
 
+      {/* One card holds the whole post — title, content, attachments — so it
+          reads as ONE event, not a title with a different event under it. */}
+      <Card bordered padding="$4" gap="$4">
       {/* ---- Header ---- */}
       <YStack gap="$2">
         {occasions ? (
@@ -619,7 +622,7 @@ export function PostView({ post, onSignIn }: PostViewProps) {
         <YStack gap="$4">
           {layoutItems(standaloneBlocks).map((item) =>
             item.type === 'wrapped' ? (
-              <Card key={item.flyer.id} bordered padding="$4">
+              <YStack key={item.flyer.id}>
                 <WrappedImageView
                   flyer={item.flyer}
                   text={item.text}
@@ -627,17 +630,18 @@ export function PostView({ post, onSignIn }: PostViewProps) {
                   blocks={post.blocks}
                   onSignIn={onSignIn}
                 />
-              </Card>
+              </YStack>
             ) : (
-              <Card key={item.block.id} bordered padding="$4">
+              <YStack key={item.block.id}>
                 <BlockView block={item.block} blocks={post.blocks} onSignIn={onSignIn} />
-              </Card>
+              </YStack>
             )
           )}
         </YStack>
       )}
 
       <AttachmentsFooter post={post} />
+      </Card>
     </YStack>
   )
 }
