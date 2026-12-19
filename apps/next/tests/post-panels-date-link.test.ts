@@ -52,6 +52,11 @@ describe('link url', () => {
   it('adds https when missing, keeps http', () => {
     expect(normalizeUrl('example.com/a')).toBe('https://example.com/a')
     expect(normalizeUrl('http://example.com')).toBe('http://example.com')
+    expect(normalizeUrl('youth@example.org')).toBe('mailto:youth@example.org')
+    expect(normalizeUrl('mailto:youth@example.org')).toBe('mailto:youth@example.org')
+    expect(normalizeUrl('+1 (555) 010-0199')).toBe('tel:+15550100199')
+    expect(normalizeUrl('sms:+15550100199')).toBe('sms:+15550100199')
+    expect(trimUrlForDisplay('mailto:youth@example.org')).toBe('youth@example.org')
   })
   it('trims scheme, www and trailing slash for display', () => {
     expect(trimUrlForDisplay('https://www.example.com/')).toBe('example.com')

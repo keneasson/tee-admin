@@ -34,6 +34,7 @@ import { PostBlockNode } from './post-block-node'
 import { ArmedToolPlugin } from './armed-tool-plugin'
 import { ImagePasteDropPlugin } from './image-insert'
 import { FloatingToolbar } from './floating-toolbar'
+import { FormatBar } from './format-bar'
 import { EditSessionProvider } from './edit-session'
 import { AttachmentsContext } from './attachments-context'
 import { blocksToDocState, docToBlocks } from '@my/app/features/post-editor/doc-serialization'
@@ -99,6 +100,7 @@ export function PostDocEditor({
     <LexicalComposer initialConfig={initialConfig}>
       <AttachmentsContext.Provider value={attachmentsValue}>
       <EditSessionProvider>
+      <FormatBar />
       <div style={{ position: 'relative' }}>
         <RichTextPlugin
           contentEditable={

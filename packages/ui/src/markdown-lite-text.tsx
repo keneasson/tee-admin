@@ -24,7 +24,7 @@ import { Anchor, Paragraph, Text, YStack } from 'tamagui'
 // (http(s):// or www.). A link comes first so its URL is not auto-linked twice;
 // bold-italic and bold before italic so `**x**` is never read as `*` + `*x*`.
 const INLINE_REGEX =
-  /\[([^\]\n]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)|\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|(?:https?:\/\/|www\.)[^\s<>[\]{}|\\^`"']+/gi
+  /\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|tel:|sms:|\/)[^\s)]+)\)|\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|(?:https?:\/\/|www\.)[^\s<>[\]{}|\\^`"']+/gi
 const HEADING_REGEX = /^(#{1,3})\s+(.+)$/
 const BULLET_REGEX = /^\s*[-*]\s+(.+)$/
 

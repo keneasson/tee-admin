@@ -22,7 +22,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { $getNodeByKey, $getSelection, $isRangeSelection, BLUR_COMMAND, COMMAND_PRIORITY_LOW, FOCUS_COMMAND } from 'lexical'
+import { SKIP_DOM_SELECTION_TAG, $getNodeByKey, $getSelection, $isRangeSelection, BLUR_COMMAND, COMMAND_PRIORITY_LOW, FOCUS_COMMAND } from 'lexical'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { YStack, XStack, Text, Button, Separator, Input } from '@my/ui'
 import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
@@ -166,7 +166,7 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
   const editing = editingKey != null
   const visible = touch
     ? armed != null || editing || (focused && hasSelection)
-    : focused || hoverToolbar || armed != null || editing
+    : armed != null || editing || ((focused || hoverToolbar) && hasSelection)
 
   // Phones: the panel must not hide the words being worked on. Give the page
   // room to scroll past the panel, then bring the selection (or the open tag)
@@ -386,10 +386,15 @@ function EditPanel({ nodeKey }: { nodeKey: string }) {
   const writeBack = useCallback(
     (next: Block) => {
       setDraft(next)
-      editor.update(() => {
-        const node = $getNodeByKey(nodeKey)
-        if ($isPostBlockNode(node)) node.setBlock(next)
-      })
+      // 'skip-dom-selection': writing the block must not pull focus back into
+      // the document, or typing in a panel field loses the field after one letter.
+      editor.update(
+        () => {
+          const node = $getNodeByKey(nodeKey)
+          if ($isPostBlockNode(node)) node.setBlock(next)
+        },
+        { tag: SKIP_DOM_SELECTION_TAG }
+      )
     },
     [editor, nodeKey]
   )

@@ -527,6 +527,11 @@ export function PostDocChrome({
 
 // ---- Top-bar affordances -----------------------------------------------------
 
+/** Hover tooltip on web (the DOM `title`); harmless on native. Not in Tamagui's prop types. */
+function hoverTitle(label: string): Record<string, string> {
+  return { title: label }
+}
+
 function ToolbarIcon({
   icon: Icon,
   label,
@@ -547,6 +552,7 @@ function ToolbarIcon({
       variant="chromeless"
       icon={<Icon size={16} />}
       aria-label={label}
+      {...hoverTitle(label)}
       disabled={disabled}
       onPress={onPress}
       backgroundColor={active ? '$blue4' : 'transparent'}
@@ -584,6 +590,7 @@ function ToolbarPopover({
           variant="chromeless"
           icon={<Icon size={16} />}
           aria-label={label}
+          {...hoverTitle(label)}
           backgroundColor={active ? '$blue4' : 'transparent'}
           hoverStyle={{ backgroundColor: '$backgroundHover' }}
         />
