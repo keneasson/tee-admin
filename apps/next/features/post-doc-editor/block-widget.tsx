@@ -311,7 +311,7 @@ const ROLE_TITLE: Record<string, string> = {
 function placeholderAnnotation(block: Block): { title: string; action: string } {
   switch (block.kind) {
     case 'location':
-      return { title: block.label || 'Location', action: 'Add the address or venue' }
+      return { title: block.label || 'Place', action: 'Add the address or venue' }
     case 'time':
       return { title: block.label || 'Date & time', action: 'Add the date and time' }
     case 'person':

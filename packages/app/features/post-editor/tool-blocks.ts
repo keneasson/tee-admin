@@ -40,7 +40,7 @@ export interface ToolDef {
 
 /** Toolbar order. */
 export const TOOLS: ToolDef[] = [
-  { kind: 'location', label: 'Location', enabled: true },
+  { kind: 'location', label: 'Place', enabled: true },
   { kind: 'person', label: 'Speaker / Person', enabled: true },
   { kind: 'time', label: 'Date / Time', enabled: true },
   { kind: 'link', label: 'Link', enabled: true },
