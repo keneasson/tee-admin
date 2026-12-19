@@ -27,6 +27,9 @@ export interface EcclesiaSuggestion {
   address?: string
   postalCode?: string
   venue?: string
+  /** The ecclesia's published contact (used only by the Registration panel's checkboxes). */
+  phone?: string
+  contactEmail?: string
 }
 
 /** Parsed external place (subset of the /api/places/details ParsedAddress shape). */

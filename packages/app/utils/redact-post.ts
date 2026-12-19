@@ -186,6 +186,7 @@ function redactLocation(
   // public: "a location in Cambridge", not "341 This Place, Cambridge".
   if (block.text) out.text = publicPlaceWords(block.text, block.address, shaped.city)
   if (block.ecclesiaRef) out.ecclesiaRef = block.ecclesiaRef
+  if (block.placeId) out.placeId = block.placeId // pii:'none'
   if (block.label) out.label = block.label
   if (shaped.venueName) out.venueName = shaped.venueName
   if (shaped.city) out.city = shaped.city
