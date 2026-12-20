@@ -62,6 +62,8 @@ export interface PlaceRowsInput {
   google: PlacePrediction[]
   /** Owner switch: may Google rows offer "Link and replace"? */
   googleReplaceEnabled: boolean
+  /** What the tag is ALREADY linked to: it is shown as the selected row, never offered again. */
+  linked?: { ecclesiaId?: string; ecclesiaRef?: string; placeId?: string }
 }
 
 /**
@@ -69,8 +71,17 @@ export interface PlaceRowsInput {
  * and a final "keep as typed" row only when nothing at all matched.
  */
 export function buildPlaceRows(input: PlaceRowsInput): Array<LookupRow<EcclesiaSuggestion | PlacePrediction | string>> {
-  const { query, directory, google, googleReplaceEnabled } = input
-  if (directory.length > 0) {
+  const { query, google, googleReplaceEnabled, linked } = input
+  const isLinked = !!(linked && (linked.ecclesiaId || linked.ecclesiaRef || linked.placeId))
+  const directory = input.directory.filter(
+    (e) =>
+      !(
+        linked &&
+        ((linked.ecclesiaId && e.ecclesiaId === linked.ecclesiaId) ||
+          (linked.ecclesiaRef && norm(e.name) === norm(linked.ecclesiaRef)))
+      )
+  )
+  if (input.directory.length > 0) {
     return directory.map((e, i) => ({
       key: `d:${e.ecclesiaId || slugifyEcclesia(e.name)}:${i}`,
       source: 'directory' as const,
@@ -81,7 +92,9 @@ export function buildPlaceRows(input: PlaceRowsInput): Array<LookupRow<EcclesiaS
     }))
   }
   if (google.length > 0) {
-    return google.map((p) => ({
+    return google
+      .filter((p) => !(linked?.placeId && p.placeId === linked.placeId))
+      .map((p) => ({
       key: `g:${p.placeId}`,
       source: 'google' as const,
       title: p.mainText || p.description,
@@ -91,7 +104,8 @@ export function buildPlaceRows(input: PlaceRowsInput): Array<LookupRow<EcclesiaS
     }))
   }
   const typed = query.trim()
-  if (typed.length >= 2) {
+  // Already linked: "keep as typed" is what Un-link is for.
+  if (typed.length >= 2 && !isLinked) {
     return [{ key: 'typed', source: 'typed', title: typed, canReplace: false, payload: typed }]
   }
   return []
@@ -99,8 +113,11 @@ export function buildPlaceRows(input: PlaceRowsInput): Array<LookupRow<EcclesiaS
 
 export function buildPersonRows(
   query: string,
-  people: PersonSuggestion[]
+  allPeople: PersonSuggestion[],
+  /** The directory person this tag is ALREADY linked to: shown as the selected row, never offered again. */
+  linkedId?: string
 ): Array<LookupRow<PersonSuggestion | string>> {
+  const people = linkedId ? allPeople.filter((p) => p.id !== linkedId) : allPeople
   const rows: Array<LookupRow<PersonSuggestion | string>> = people.map((p) => ({
     key: `p:${p.id}`,
     source: 'person' as const,
@@ -109,7 +126,7 @@ export function buildPersonRows(
     payload: p,
   }))
   const typed = query.trim()
-  if (typed.length >= 2) {
+  if (typed.length >= 2 && !linkedId) {
     // The final "?" row: a visiting person, kept as typed, no directory link.
     rows.push({ key: 'visiting', source: 'typed', title: '?', subtitle: typed, canReplace: false, payload: typed })
   }

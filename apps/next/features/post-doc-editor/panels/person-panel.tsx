@@ -23,8 +23,12 @@ import { LookupList, searchDirectoryPeople, useLookup } from './lookup-list'
 
 export function PersonPanel({ block, onChange, words, onReplaceWords, onClose }: PanelProps<PersonBlock>) {
   const { results, searching, settled } = useLookup(words, searchDirectoryPeople)
-  const rows = useMemo(() => (settled ? buildPersonRows(words, results) : []), [settled, words, results])
-  const linked = !!linkedPerson(block)
+  const linkedId = linkedPerson(block)?.personId
+  const rows = useMemo(
+    () => (settled ? buildPersonRows(words, results, linkedId) : []),
+    [settled, words, results, linkedId]
+  )
+  const linked = !!linkedId
 
   return (
     <YStack gap="$2">

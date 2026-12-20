@@ -53,9 +53,10 @@ export function PlacePanel({ block, onChange, words, onReplaceWords, onClose, ro
             directory: directory.results,
             google: google.results,
             googleReplaceEnabled: GOOGLE_LINK_AND_REPLACE_ENABLED,
+            linked: { ecclesiaId: block.ecclesiaId, ecclesiaRef: block.ecclesiaRef, placeId: block.placeId },
           })
         : [],
-    [query, directory.settled, directory.results, google.settled, google.results, googleQuery]
+    [query, directory.settled, directory.results, google.settled, google.results, googleQuery, block.ecclesiaId, block.ecclesiaRef, block.placeId]
   )
 
   const linked = isPlaceLinked(block)

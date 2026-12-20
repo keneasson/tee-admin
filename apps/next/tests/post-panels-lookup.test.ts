@@ -211,3 +211,27 @@ describe('registration contact', () => {
     expect(contactRuleHolds(un)).toBe(true)
   })
 })
+
+describe('what a tag is already linked to is not offered again', () => {
+  const people = [
+    { id: 'p1', name: 'Alex Example', ecclesia: 'Example Ecclesia' },
+    { id: 'p2', name: 'Alex Example', ecclesia: 'Other Ecclesia' },
+  ] as any
+
+  it('person: the linked record is left out, and so is the "?" row', () => {
+    const rows = buildPersonRows('Alex Example', people, 'p1')
+    expect(rows.map((r) => r.key)).toEqual(['p:p2'])
+  })
+
+  it('person: an unlinked tag still gets every match and the "?" row', () => {
+    expect(buildPersonRows('Alex Example', people).map((r) => r.key)).toEqual(['p:p1', 'p:p2', 'visiting'])
+  })
+
+  it('place: the linked ecclesia is left out; no "keep as typed" row once linked', () => {
+    const directory = [{ ecclesiaId: 'e1', name: 'Example Ecclesia' }] as any
+    const rows = buildPlaceRows({ query: 'Example', directory, google: [], googleReplaceEnabled: false, linked: { ecclesiaId: 'e1' } })
+    expect(rows).toEqual([])
+    const typedOnly = buildPlaceRows({ query: 'Somewhere', directory: [], google: [], googleReplaceEnabled: false, linked: { placeId: 'g1' } })
+    expect(typedOnly).toEqual([])
+  })
+})
