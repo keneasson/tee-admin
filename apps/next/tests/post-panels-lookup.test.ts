@@ -235,3 +235,16 @@ describe('what a tag is already linked to is not offered again', () => {
     expect(typedOnly).toEqual([])
   })
 })
+
+describe('linking never wipes the author\'s own address', () => {
+  const withAddress = { id: 'l1', kind: 'location', mode: 'plain', venueName: 'Example Hall', address: '1 Example Street', city: 'Exampleville', province: 'ON' } as any
+  it('a Google link keeps the venue and address and adds only the place id', () => {
+    const { block } = linkGooglePlace(withAddress, { placeId: 'g1', description: 'x', mainText: 'x', secondaryText: '' }, 'link', 'Example Hall')
+    expect(block).toMatchObject({ venueName: 'Example Hall', address: '1 Example Street', city: 'Exampleville', placeId: 'g1' })
+  })
+  it('un-linking a Google link keeps the address', () => {
+    const linked = { ...withAddress, mode: 'geo', placeId: 'g1' }
+    expect(unlinkPlace(linked, 'Example Hall')).toMatchObject({ venueName: 'Example Hall', address: '1 Example Street' })
+    expect(unlinkPlace(linked, 'Example Hall').placeId).toBeUndefined()
+  })
+})
