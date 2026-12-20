@@ -25,7 +25,6 @@ import { $getNodeByKey, type NodeKey } from 'lexical'
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { XStack, Text } from '@my/ui'
 import { BlockView } from '@my/ui/src/post-view/post-view'
-import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
 import {
   Pencil,
   Trash2,
@@ -39,6 +38,7 @@ import {
 import type { Block, FlyerBlock } from '@my/app/types/post'
 import { $isPostBlockNode } from './post-block-node'
 import { useEditSession } from './edit-session'
+import { chipWords, readsAsWords } from './chip-words'
 import { FlyerCanvas } from './flyer-canvas'
 
 export interface BlockWidgetProps {
@@ -126,7 +126,9 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
   // heading, ecclesia line, bio, contact) belongs to the reader's page; in the
   // editor the name is the handle, and everything else lives in the Edit panel.
   // So a stacked person block is drawn exactly like an inline one.
-  const asChip = inline || (block.kind === 'person' && !empty)
+  // Smart values read as their words, underlined, and nothing else — also when
+  // they were placed as their own block (a loaded post).
+  const asChip = inline || (readsAsWords(block) && !empty)
 
   // INLINE: the value is a phrase inside the author's sentence, so it must sit
   // in the line box — no vertical margin, no block display, and a tight ring so
@@ -162,7 +164,7 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
         {empty ? (
           <PlaceholderChip block={block} onPress={onEdit} />
         ) : block.kind === 'person' && !inline ? (
-          <Text>{inlineSummary(block)}</Text>
+          <Text>{chipWords(block)}</Text>
         ) : (
           <BlockView block={block} inline />
         )}

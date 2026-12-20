@@ -35,6 +35,7 @@ import { ArmedToolPlugin } from './armed-tool-plugin'
 import { ImagePasteDropPlugin } from './image-insert'
 import { FloatingToolbar } from './floating-toolbar'
 import { FormatBar } from './format-bar'
+import { foldLabelledBlocks } from './chip-words'
 import { EditSessionProvider } from './edit-session'
 import { AttachmentsContext } from './attachments-context'
 import { blocksToDocState, docToBlocks } from '@my/app/features/post-editor/doc-serialization'
@@ -71,7 +72,7 @@ export function PostDocEditor({
   // with a new `key` (see the showcase), so `initialBlocks` is read-once by design.
   const initialEditorStateRef = useRef<string>()
   if (initialEditorStateRef.current === undefined) {
-    initialEditorStateRef.current = JSON.stringify(blocksToDocState(initialBlocks))
+    initialEditorStateRef.current = JSON.stringify(blocksToDocState(foldLabelledBlocks(initialBlocks)))
   }
   const initialEditorState = initialEditorStateRef.current
 
