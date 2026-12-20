@@ -63,3 +63,21 @@ describe('link url', () => {
     expect(trimUrlForDisplay('http://example.com/path/')).toBe('example.com/path')
   })
 })
+
+import { buildLinkUrl, linkKindOf, linkTypedValue } from '@my/app/features/post-editor/resolvers/link-resolve'
+
+describe('a link is a website, an email or a phone', () => {
+  it('builds the stored URL from the chosen kind', () => {
+    expect(buildLinkUrl('website', 'example.com')).toBe('https://example.com')
+    expect(buildLinkUrl('email', 'youth@example.org')).toBe('mailto:youth@example.org')
+    expect(buildLinkUrl('phone', '(519) 555-0100')).toBe('tel:5195550100')
+    expect(buildLinkUrl('email', '')).toBe('')
+  })
+  it('reads the kind and the editable value back from a stored URL', () => {
+    expect(linkKindOf('mailto:a@b.co')).toBe('email')
+    expect(linkKindOf('tel:5195550100')).toBe('phone')
+    expect(linkKindOf('https://example.com')).toBe('website')
+    expect(linkTypedValue('mailto:a@b.co')).toBe('a@b.co')
+    expect(linkTypedValue('https://example.com')).toBe('https://example.com')
+  })
+})

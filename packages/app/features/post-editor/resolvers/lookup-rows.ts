@@ -174,6 +174,22 @@ const PLACE_IDENTITY_CLEARED: Partial<LocationBlock> = {
   lng: undefined,
 }
 
+/**
+ * Linking a Google place or keeping words as typed must NEVER wipe what the
+ * author already has on the place (its venue name and address): that detail is
+ * theirs. Only what a link itself brought is dropped.
+ */
+const LINK_ONLY_CLEARED: Partial<LocationBlock> = {
+  ecclesiaRef: undefined,
+  ecclesiaId: undefined,
+  placeId: undefined,
+}
+
+/** Directory-linked details came from the directory, so un-linking one clears them; the author's own address stays. */
+function detailsToDrop(block: LocationBlock): Partial<LocationBlock> {
+  return block.ecclesiaId || block.ecclesiaRef ? PLACE_IDENTITY_CLEARED : LINK_ONLY_CLEARED
+}
+
 export function linkDirectoryPlace(
   block: LocationBlock,
   e: EcclesiaSuggestion,
@@ -214,7 +230,7 @@ export function linkGooglePlace(
   mode: 'link' | 'replace',
   words: string
 ): LinkResult<LocationBlock> {
-  const next: LocationBlock = { ...block, ...PLACE_IDENTITY_CLEARED, mode: 'geo', placeId: p.placeId }
+  const next: LocationBlock = { ...block, ...detailsToDrop(block), mode: 'geo', placeId: p.placeId }
   if (mode === 'replace') {
     const text = p.description || p.mainText
     return { block: { ...next, text }, replaceWords: text }
@@ -224,12 +240,12 @@ export function linkGooglePlace(
 
 /** "Keep as typed": the words stay, nothing is linked. */
 export function keepPlaceAsTyped(block: LocationBlock, words: string): LocationBlock {
-  return keepWords({ ...block, ...PLACE_IDENTITY_CLEARED, mode: 'plain' }, words)
+  return keepWords({ ...block, ...detailsToDrop(block), mode: 'plain' }, words)
 }
 
-/** Un-link: clears the link and every detail it brought; the author's words stay. */
+/** Un-link: clears the link and the details it brought; the author's words and own address stay. */
 export function unlinkPlace(block: LocationBlock, words: string): LocationBlock {
-  return keepWords({ ...block, ...PLACE_IDENTITY_CLEARED, mode: 'plain' }, words)
+  return keepWords({ ...block, ...detailsToDrop(block), mode: 'plain' }, words)
 }
 
 /** The currently linked place as a selected row. */

@@ -43,3 +43,35 @@ export function trimUrlForDisplay(s: string): string {
     .replace(/^www\./i, '')
     .replace(/\/+$/, '')
 }
+
+
+// ---- What a link points at: website, email, phone ------------------------------
+
+export type LinkKind = 'website' | 'email' | 'phone'
+
+/** What a stored URL is: mailto: = email, tel:/sms: = phone, anything else = website. */
+export function linkKindOf(url: string | undefined): LinkKind {
+  const u = (url ?? '').trim().toLowerCase()
+  if (u.startsWith('mailto:')) return 'email'
+  if (u.startsWith('tel:') || u.startsWith('sms:')) return 'phone'
+  return 'website'
+}
+
+/** What the author sees and edits: the stored URL without its scheme (website keeps its address as typed). */
+export function linkTypedValue(url: string | undefined): string {
+  const u = (url ?? '').trim()
+  if (/^(mailto:|tel:|sms:)/i.test(u)) return u.replace(/^(mailto:|tel:|sms:)/i, '')
+  return u
+}
+
+/** The stored URL for what the author typed, given the chosen kind. Empty stays empty. */
+export function buildLinkUrl(kind: LinkKind, typed: string): string {
+  const t = (typed ?? '').trim()
+  if (!t) return ''
+  if (kind === 'email') return `mailto:${t.replace(/^mailto:/i, '')}`
+  if (kind === 'phone') {
+    const bare = t.replace(/^(tel:|sms:)/i, '')
+    return `tel:${bare.replace(/[\s().-]/g, '')}`
+  }
+  return /^https?:\/\//i.test(t) ? t : `https://${t}`
+}

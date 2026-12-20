@@ -150,12 +150,12 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
           cursor: 'pointer',
           borderRadius: 4,
           padding: '0 2px',
-          // A dotted underline is the only editor-space hint — enough to say
-          // "this carries meaning", quiet enough to still read as a sentence.
+          // The dotted underline is the ONLY editor-space hint — one style for every
+          // smart value, so it can never be mistaken for the author's own
+          // underline (a text-format option) or differ between kinds.
           textDecoration: 'underline',
-          // Dotted = a tag nothing is linked to yet; solid and stronger = linked.
-          textDecorationStyle: isBlockLinked(block) ? 'solid' : 'dotted',
-          textDecorationColor: isEditing || isBlockLinked(block) ? 'var(--blue9)' : 'var(--blue6)',
+          textDecorationStyle: 'dotted',
+          textDecorationColor: isEditing ? 'var(--blue9)' : 'var(--blue7)',
           textUnderlineOffset: 3,
           backgroundColor: isEditing ? 'var(--blue3)' : hovered ? 'var(--blue2)' : 'transparent',
           transition: 'background-color 120ms ease',
@@ -163,10 +163,10 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
       >
         {empty ? (
           <PlaceholderChip block={block} onPress={onEdit} />
-        ) : block.kind === 'person' && !inline ? (
-          <Text>{chipWords(block)}</Text>
         ) : (
-          <BlockView block={block} inline />
+          // Always just the words, in the line: a smart value in the editor is
+          // its words plus the underline, nothing else.
+          <Text>{chipWords(block)}</Text>
         )}
       </span>
     )
