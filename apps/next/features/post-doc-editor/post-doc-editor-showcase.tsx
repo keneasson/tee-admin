@@ -24,6 +24,16 @@ const text = (body: string): TextBlock => ({
 
 // A small seed so the round-trip is visible immediately: prose → Location → prose.
 function seedBlocks(): Block[] {
+  // Tags saved inside sentences: they must load back on the label's own line.
+  const when: Block = {
+    id: 'seed_when',
+    kind: 'time',
+    text: 'January 15–17, 2027',
+    startsAt: '2027-01-15T05:00:00.000Z',
+    timezone: 'America/Toronto',
+    allDay: true,
+  }
+  const where: Block = { id: 'seed_where', kind: 'location', mode: 'plain', text: 'Example Secondary School' }
   const location: LocationBlock = {
     id: `seed_loc_${Math.random().toString(36).slice(2, 8)}`,
     kind: 'location',
@@ -51,6 +61,9 @@ function seedBlocks(): Block[] {
   return [
     text('# Sunday Memorial Service\n\nAll are welcome to join us this week. Details below.'),
     location,
+    text('**Dates:** {{time:seed_when}}\n\n**Location:** {{location:seed_where}}'),
+    when,
+    where,
     text('Please arrive a few minutes early. **Lunch** will follow the service.'),
     flyer,
     text('_Click the image above to resize, rotate, or annotate it — Google-Docs style._'),
