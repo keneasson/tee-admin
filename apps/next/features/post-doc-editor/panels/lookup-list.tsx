@@ -154,7 +154,7 @@ export function LookupList({ rows, selected, searching, onLink, onUnlink, pickOn
           </YStack>
           {onUnlink ? (
             <Button size="$2" onPress={onUnlink}>
-              Un-link
+              Unlink
             </Button>
           ) : null}
         </XStack>
@@ -184,13 +184,8 @@ export function LookupList({ rows, selected, searching, onLink, onUnlink, pickOn
               </YStack>
               <XStack gap="$2" flexWrap="wrap">
                 <Button size="$2" onPress={() => onLink(row, 'link')}>
-                  {row.source === 'typed' ? 'Use' : 'Link'}
+                  {row.source === 'typed' ? 'Use' : selected ? 'Update link' : 'Link'}
                 </Button>
-                {row.canReplace && !pickOnly ? (
-                  <Button size="$2" onPress={() => onLink(row, 'replace')}>
-                    Link and replace
-                  </Button>
-                ) : null}
               </XStack>
             </YStack>
           ))}
