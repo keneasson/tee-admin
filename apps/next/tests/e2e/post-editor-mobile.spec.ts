@@ -42,7 +42,8 @@ async function signInAsTestOwner(page: Page) {
 /** Select the first occurrence of `words` inside the editor, as a long-press would. */
 async function selectWords(page: Page, words: string) {
   await page.evaluate((w) => {
-    const root = document.querySelector('.pde-content') as HTMLElement
+    const roots = document.querySelectorAll('.pde-content')
+    const root = roots[roots.length - 1] as HTMLElement
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     let node: Node | null
     while ((node = walker.nextNode())) {
@@ -70,22 +71,26 @@ test.describe('post editor on a phone', () => {
   test.beforeEach(async ({ page }) => {
     await signInAsTestOwner(page)
     await page.goto('/admin/ui-ux/brand/post-doc-editor')
-    await page.locator('.pde-content').first().waitFor({ timeout: 120_000 })
+    await page.locator('.pde-content').last().waitFor({ timeout: 120_000 })
     // The Next.js dev-mode overlay sits over the bottom of the screen and would catch taps meant for the tool.
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important }' })
   })
 
   test('select words, tap Place: the panel opens on those words, and typing keeps focus', async ({ page }) => {
-    const editor = page.locator('.pde-content').first()
+    const editor = page.locator('.pde-content').last()
     await editor.click()
     await page.keyboard.type('Join us at Cambridge Ecclesia today')
 
-    // No selection: the tool is out of the way.
-    await expect(page.getByRole('button', { name: 'Place', exact: true })).toHaveCount(0)
+    // (The demo page holds two editors, so two bars stack: use the top one.)
+    // The tools are icons pinned to the TOP of the screen, with or without a
+    // selection, so the keyboard can never open over them.
+    const place = page.getByRole('button', { name: 'Place', exact: true }).last()
+    await expect(place).toBeVisible()
+    expect((await place.boundingBox())!.y).toBeLessThan(80)
 
     await selectWords(page, 'Cambridge Ecclesia')
-    const place = page.getByRole('button', { name: 'Place', exact: true })
     await expect(place).toBeVisible()
+    expect((await place.boundingBox())!.y).toBeLessThan(80)
     // Just the tools: no "Insert" title, no instruction text.
     await expect(page.getByText('Select words and pick what they are')).toHaveCount(0)
     await expect(page.getByText('Insert', { exact: true })).toHaveCount(0)
@@ -107,19 +112,18 @@ test.describe('post editor on a phone', () => {
     await expect(words).toHaveValue('Cambridge Ecclesias!')
   })
 
-  test('the tools come back after the panel is dismissed', async ({ page }) => {
-    await page.locator('.pde-content').first().click()
+  test('the tools stay at the top after the panel is dismissed', async ({ page }) => {
+    await page.locator('.pde-content').last().click()
     await page.keyboard.type('Join us at Cambridge Ecclesia today')
     await selectWords(page, 'Cambridge Ecclesia')
-    const place = page.getByRole('button', { name: 'Place', exact: true })
+    const place = page.getByRole('button', { name: 'Place', exact: true }).last()
     let box = (await place.boundingBox())!
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     box = (await page.getByRole('button', { name: 'Close' }).first().boundingBox())!
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     await expect(page.getByRole('button', { name: 'Close' })).toHaveCount(0)
 
-    // Select other words: the tools are back.
-    await selectWords(page, 'Join us')
+    // The tools are still there.
     await expect(place).toBeVisible()
   })
 })

@@ -26,7 +26,7 @@ import { SKIP_DOM_SELECTION_TAG, $getNodeByKey, $getSelection, $isRangeSelection
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { YStack, XStack, Text, Button, Separator, Input } from '@my/ui'
 import { inlineSummary } from '@my/ui/src/post-view/inline-summary'
-import { GripVertical, X } from '@tamagui/lucide-icons'
+import { Calendar, GripVertical, Image as ImageIcon, Link as LinkIcon, MapPin, Ticket, User, X } from '@tamagui/lucide-icons'
 import type {
   Block,
   FlyerBlock,
@@ -50,6 +50,15 @@ import { RegistrationPanel } from './panels/registration-panel'
 import { ImagePanel } from './panels/image-panel'
 import { PANEL_TITLE, type PanelProps } from './panels/types'
 import { useInsertImage } from './image-insert'
+
+const TOOL_ICON: Record<ToolKind, typeof MapPin> = {
+  location: MapPin,
+  person: User,
+  time: Calendar,
+  link: LinkIcon,
+  flyer: ImageIcon,
+  registration: Ticket,
+}
 
 // Populate the block registry (idempotent) so Edit mode can look up each kind's
 // encapsulated editor. Same registry the block-form editor uses.
@@ -82,11 +91,11 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
   }, [])
   // The part of the screen the keyboard leaves visible: the panel sits on top
   // of the keyboard, never behind it.
-  const [view, setView] = useState<{ inset: number; height: number } | null>(null)
+  const [view, setView] = useState<{ inset: number; height: number; top: number } | null>(null)
   useEffect(() => {
     const vv = window.visualViewport
     if (!touch || !vv) return
-    const update = () => setView({ inset: keyboardInset(window.innerHeight, vv.height, vv.offsetTop), height: vv.height })
+    const update = () => setView({ inset: keyboardInset(window.innerHeight, vv.height, vv.offsetTop), height: vv.height, top: vv.offsetTop })
     update()
     vv.addEventListener('resize', update)
     vv.addEventListener('scroll', update)
@@ -177,17 +186,28 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
   }, [armed, editingKey, onArm])
 
   const editing = editingKey != null
-  const visible = touch
-    ? armed != null || editing || hasSelection
-    : armed != null || editing || hasSelection
+  // Phones: the tool icons are ALWAYS pinned to the top (the keyboard can never
+  // cover them); the open tag's panel is the only thing that rides above the
+  // keyboard. Laptops: the floating palette as before.
+  const visible = touch ? true : armed != null || editing || hasSelection
 
   // Phones: the panel must not hide the words being worked on. Give the page
   // room to scroll past the panel, then bring the selection (or the open tag)
   // to just above it.
   const panelRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const bar = barRef.current
+    if (!touch || !bar) return
+    const before = document.body.style.paddingTop
+    document.body.style.paddingTop = `${bar.offsetHeight}px`
+    return () => {
+      document.body.style.paddingTop = before
+    }
+  }, [touch])
   useEffect(() => {
     const panel = panelRef.current
-    if (!touch || !visible || !panel) return
+    if (!touch || !visible || !panel || !editing) return
     const before = document.body.style.paddingBottom
     // Room for the panel AND the keyboard under it.
     document.body.style.paddingBottom = `${panel.offsetHeight + (view?.inset ?? 0) + 16}px`
@@ -204,9 +224,52 @@ export function FloatingToolbar({ armed, onArm }: FloatingToolbarProps) {
     return () => {
       document.body.style.paddingBottom = before
     }
-  }, [touch, visible, editingKey, view?.inset, editor])
+  }, [touch, visible, editing, editingKey, view?.inset, editor])
 
   if (!visible) return null
+
+  if (touch) {
+    return (
+      <>
+        <div
+          ref={barRef}
+          style={{ position: 'fixed', left: 0, right: 0, top: view?.top ?? 0, zIndex: 1000 }}
+          // Tapping a tool must not move focus (or the selected words are lost).
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          <YStack backgroundColor="$background" borderBottomWidth={1} borderColor="$borderColor" shadowColor="$shadowColor" shadowRadius={8}>
+            <InsertPanel armed={armed} onArm={onArm} compact />
+          </YStack>
+        </div>
+        {editing ? (
+          <div
+            ref={panelRef}
+            style={{ position: 'fixed', left: 8, right: 8, bottom: 8 + (view?.inset ?? 0), zIndex: 1000 }}
+          >
+            <YStack
+              borderWidth={1}
+              borderColor="$borderColor"
+              backgroundColor="$background"
+              borderRadius="$4"
+              shadowColor="$shadowColor"
+              shadowRadius={16}
+              elevation="$4"
+              overflow="hidden"
+              maxHeight={view ? Math.round(view.height * 0.5) : '50vh'}
+            >
+              <XStack alignItems="center" justifyContent="space-between" paddingHorizontal="$3" paddingVertical="$2" backgroundColor="$backgroundHover">
+                <Text fontSize="$3" fontWeight="700">
+                  {panelTitle}
+                </Text>
+                <Button size="$1" chromeless circular icon={X} aria-label="Close" onPress={endEdit} />
+              </XStack>
+              <EditPanel key={editingKey} nodeKey={editingKey!} />
+            </YStack>
+          </div>
+        ) : null}
+      </>
+    )
+  }
 
   return (
     <div
@@ -327,7 +390,10 @@ function InsertPanel({
                 }
                 onArm(isArmed ? null : tool.kind)
               }}
+              {...(compact ? { 'aria-label': tool.label, title: tool.label } : {})}
+              icon={compact ? TOOL_ICON[tool.kind] : undefined}
             >
+              {compact ? null : (
               <XStack flex={1} justifyContent="space-between" alignItems="center">
                 <Text fontSize="$3">{tool.label}</Text>
                 {tool.enabled ? null : (
@@ -336,6 +402,7 @@ function InsertPanel({
                   </Text>
                 )}
               </XStack>
+              )}
             </Button>
           )
         })}
