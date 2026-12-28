@@ -126,4 +126,22 @@ test.describe('post editor on a phone', () => {
     // The tools are still there.
     await expect(place).toBeVisible()
   })
+
+  test('tags in a loaded post stay on the same line as their label, in the page font', async ({ page }) => {
+    const editor = page.locator('.pde-content').first()
+    for (const [label, words] of [
+      ['Dates:', 'January 15–17, 2027'],
+      ['Location:', 'Example Secondary School'],
+    ]) {
+      const labelEl = editor.getByText(label, { exact: true })
+      const tagEl = editor.getByText(words, { exact: true })
+      const a = (await labelEl.boundingBox())!
+      const b = (await tagEl.boundingBox())!
+      expect(Math.abs(a.y - b.y)).toBeLessThan(6)
+      expect(b.x).toBeGreaterThan(a.x + a.width - 1)
+      const font = (el: Element) => getComputedStyle(el).fontFamily + getComputedStyle(el).fontSize
+      expect(await tagEl.evaluate(font)).toBe(await labelEl.evaluate(font))
+    }
+    await editor.screenshot({ path: 'test-results/loaded-tags.png' })
+  })
 })

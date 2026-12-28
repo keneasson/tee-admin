@@ -37,4 +37,10 @@ describe('a loaded post reads like the page: values inline, underlined, on their
     const back = docToBlocks(blocksToDocState(foldLabelledBlocks([label('a', 'Where:'), place])))
     expect(back.some((b: any) => b.kind === 'location')).toBe(true)
   })
+
+  it('a tag saved inside a sentence loads as an INLINE node (never its own line)', () => {
+    const state = blocksToDocState([label('a', '**Where:** {{location:l1}}'), place])
+    const node = (state.root.children[0] as any).children.find((c: any) => c.type === 'post-block')
+    expect(node.inline).toBe(true)
+  })
 })

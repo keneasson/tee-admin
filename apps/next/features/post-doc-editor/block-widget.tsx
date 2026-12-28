@@ -149,7 +149,6 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
           display: 'inline',
           cursor: 'pointer',
           borderRadius: 4,
-          padding: '0 2px',
           // The dotted underline is the ONLY editor-space hint — one style for every
           // smart value, so it can never be mistaken for the author's own
           // underline (a text-format option) or differ between kinds.
@@ -166,7 +165,8 @@ export function BlockWidget({ nodeKey, block, inline = false }: BlockWidgetProps
         ) : (
           // Always just the words, in the line: a smart value in the editor is
           // its words plus the underline, nothing else.
-          <Text>{chipWords(block)}</Text>
+          // A bare string (not <Text>) so it keeps the page's own font and size.
+          chipWords(block)
         )}
       </span>
     )

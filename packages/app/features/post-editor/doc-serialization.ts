@@ -261,7 +261,9 @@ function inlineChildren(
     const block = inlineById.get(seg.marker.id)
     if (!block) continue
     consumed?.add(block.id)
-    out.push({ type: POST_BLOCK_TYPE, block, version: 1 })
+    // `inline` must be set here: without it the loaded node becomes a <div> and
+    // breaks the author's line in two.
+    out.push({ type: POST_BLOCK_TYPE, block, inline: true, version: 1 })
   }
   if (out.length === 0) out.push(textNode('', 0))
   return out
